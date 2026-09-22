@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
-import { ArrowUpRight, TrendingUp, Zap, Users } from "lucide-react-native";
+import { ArrowUpRight, TrendingUp, Zap, Users, FileText } from "lucide-react-native";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
@@ -109,6 +109,33 @@ export default function RadarHome() {
             testID="kpi-catalog"
           />
         </View>
+
+        {/* Business case entry point */}
+        <TouchableOpacity
+          testID="open-docs"
+          onPress={() => router.push("/docs")}
+          activeOpacity={0.88}
+          style={[
+            styles.docsRow,
+            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.docsIcon, { backgroundColor: colors.brandTertiary }]}>
+            <FileText color={colors.brandPrimary} size={18} strokeWidth={2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.docsEyebrow, { color: colors.brandPrimary }]}>
+              BUSINESS CASE
+            </Text>
+            <Text style={[styles.docsTitle, { color: colors.onSurface }]}>
+              Specs técnica & comercial
+            </Text>
+            <Text style={[styles.docsSub, { color: colors.muted }]}>
+              Ler no app · exportar em PDF ou PPTX
+            </Text>
+          </View>
+          <ArrowUpRight color={colors.muted} size={20} strokeWidth={2} />
+        </TouchableOpacity>
 
         {/* Trending on TikTok */}
         <SectionHeader
@@ -450,4 +477,25 @@ const styles = StyleSheet.create({
     marginTop: 4,
     textTransform: "uppercase",
   },
+
+  docsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.xl,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  docsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  docsEyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
+  docsTitle: { fontSize: 16, fontWeight: "700", letterSpacing: -0.3, marginTop: 4 },
+  docsSub: { fontSize: 12, marginTop: 2 },
 });

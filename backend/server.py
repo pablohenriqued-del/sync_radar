@@ -1,5 +1,6 @@
 """Sync Radar backend — AI-powered sync licensing marketplace for Sony catalog."""
 from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi.responses import HTMLResponse, Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -22,6 +23,7 @@ from catalog import (
     EXCLUSIVITY_MULT,
 )
 from catalog_extra import BRAND_CATEGORIES, BRAND_MAP_EXISTING, NEW_TRACKS
+from docs import DOC_SLUGS, list_docs, render_doc_html, render_doc_pdf, render_doc_pptx
 
 # Merge: backfill brand_categories on the first 30 tracks and append 70 new ones.
 CATALOG = []
@@ -606,6 +608,47 @@ async def vote_deal_room(code: str, req: VoteRequest):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Deal room or track not found")
     return await get_deal_room(code)
+
+
+# ---------------------------------------------------------------------------
+# Docs — spec técnica + spec comercial em HTML, PDF, PPTX
+# ---------------------------------------------------------------------------
+@api_router.get("/docs")
+async def api_docs():
+    return list_docs()
+
+
+@api_router.get("/docs/{slug}.pdf")
+async def doc_pdf(slug: str):
+    if slug not in DOC_SLUGS:
+        raise HTTPException(status_code=404, detail="Doc not found")
+    pdf = render_doc_pdf(slug)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="sync-radar-{slug}.pdf"'},
+    )
+
+
+@api_router.get("/docs/{slug}.pptx")
+async def doc_pptx(slug: str):
+    if slug not in DOC_SLUGS:
+        raise HTTPException(status_code=404, detail="Doc not found")
+    pptx = render_doc_pptx(slug)
+    return Response(
+        content=pptx,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={
+            "Content-Disposition": f'attachment; filename="sync-radar-{slug}.pptx"'
+        },
+    )
+
+
+@api_router.get("/docs/{slug}", response_class=HTMLResponse)
+async def doc_html(slug: str):
+    if slug not in DOC_SLUGS:
+        raise HTTPException(status_code=404, detail="Doc not found")
+    return HTMLResponse(render_doc_html(slug))
 
 
 # ---------------------------------------------------------------------------

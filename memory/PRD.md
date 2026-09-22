@@ -2,37 +2,36 @@
 
 ## Vision
 **Sync Radar** is an AI-powered sync licensing marketplace for Sony Music's team.
-It matches creative briefings from ad agencies, film studios, brands and games to the entire Sony catalog in seconds — a job that traditionally takes days of email + memory-based curation. It also handles the auto-cut, rights clearance, price calculation and deal pipeline in one place.
+It matches creative briefings from ad agencies, film studios, brands and games to the entire Sony catalog in seconds — a job that traditionally takes days of email + memory-based curation.
 
-## Users
-- Sony Music's sync licensing team (primary)
-- Partner agencies with guest access (v2)
-
-## Core Features (MVP shipped)
-1. **Vibe Search (AI)** — natural-language creative brief → Claude Sonnet 4.6 ranks tracks with justification chips and a peak-moment hook second.
-2. **Radar Home** — pipeline KPIs, "heating up on TikTok" carousel, hot briefings feed.
-3. **Track Detail** — full metadata, waveform preview scrubbing, auto-cut 15s/30s/60s pills, rights & sample clearance card, cultural signal (TikTok/Reels/Shorts scores).
-4. **License Calculator** — territory × media × duration × exclusivity multipliers → real-time low/mid/high USD quote with sticky glass "Finalize deal" footer.
-5. **Briefings Feed** — deal pipeline with status filters (urgent / in-negotiation / shortlisted / closed-won), budget, media, territory, term.
-6. **Trends Radar** — full ranked list of what is currently exploding on short-form video.
+## Core Features (shipped)
+1. **Vibe Search (AI)** — natural-language brief → Claude Sonnet 4.6 ranks tracks with justification chips and brand-aware reasoning.
+2. **Radar Home** — pipeline KPIs, "heating up on TikTok" carousel, hot briefings feed, "Business case" doc entry.
+3. **Browse by Industry (16 brand categories)** — every track tagged; multi-brand combine filter (e.g., automotive + luxury → 5 tracks).
+4. **Track Detail** — waveform preview scrubbing, auto-cut 15s/30s/60s pills, rights & sample clearance card, cultural signal.
+5. **License Calculator** — territory × media × duration × exclusivity → real-time low/mid/high USD quote.
+6. **Auto Pitch Email (AI)** — one tap → Claude writes a ready-to-send agency email in ~8s (copy + share).
+7. **Deal Rooms** — create shareable link with shortlisted tracks + quotes; agency votes up/down; audit trail in Mongo.
+8. **Briefings Feed** — deal pipeline with status filters.
+9. **Trends Radar** — full ranked list of trending catalog.
+10. **In-app Business Case Docs** — technical spec + commercial spec rendered as beautiful in-app HTML, downloadable as PDF (WeasyPrint) or PPTX (python-pptx).
 
 ## Design
-- **6 Glass / Luxe DARK** personality with Sony Signal Red `#D91627` accent, glassmorphism, cinematic hero imagery, tight utility typography.
-- Bottom tab nav (4 tabs). Sticky glass footers on Track Detail + Calculator.
-- Full dark theme, no logins.
+- **6 Glass / Luxe DARK** personality with Sony Signal Red `#D91627` accent.
+- Bottom tab nav (Radar / Vibe / Briefings / Trends). Deep-linked shareable Deal Room + Docs.
+- Full dark theme, no logins for MVP.
 
 ## Stack
-- **Frontend**: Expo Router (React Native), react-native-safe-area-context, expo-blur, expo-linear-gradient, expo-image, expo-haptics, lucide-react-native, @tanstack/react-query.
-- **Backend**: FastAPI + emergentintegrations (Claude Sonnet 4.6 via EMERGENT_LLM_KEY). MongoDB present but not required for MVP (data seeded in `catalog.py`).
+- **Frontend**: Expo Router, react-native-safe-area-context, expo-blur, expo-linear-gradient, expo-image, expo-haptics, expo-clipboard, react-native-webview, lucide-react-native, @tanstack/react-query.
+- **Backend**: FastAPI + emergentintegrations (Claude Sonnet 4.6). MongoDB for deal rooms.
+- **Docs**: markdown → HTML (custom Sony-branded CSS) → PDF via WeasyPrint · PPTX via python-pptx (14 slides / doc).
 
 ## Data
-- **100 Sony catalog tracks** spanning genres (city pop, hyperpop, latin funk, DnB, k-pop, cinematic, etc.), eras (1972-2024) and territories.
+- **100 Sony catalog tracks** across genres (city pop, hyperpop, latin funk, DnB, k-pop, cinematic, etc.) and eras (1972-2024).
 - **16 brand categories** with track counts: automotive (28), tech (16), luxury (26), fashion (35), beauty (20), sports (15), food-beverage (19), travel (22), banking (11), telecom-streaming (17), gaming (20), film-trailer (22), family-kids (17), sustainability (11), retail (14), pharma-health (7).
 - 6 seeded briefings across A24, Nike, Apple, HBO Max, Wieden+Kennedy Tokyo, Ogilvy São Paulo.
-- **Vibe Search AI now considers brand_categories** — briefs like "Nike sneaker drop" pull tracks explicitly tagged `sports` + `fashion`.
 
 ## What is NOT in the MVP
-- Real audio playback (waveform is animated visual scrubbing; needs a real preview URL + expo-audio in v2).
+- Real audio playback (waveform is animated visual; needs a real preview URL + expo-audio in v2).
 - Real trend feed (currently seeded scores).
-- Client guest portal + watermarked share links.
-- Persistent briefings (they are read-only for now).
+- Auth (Okta SSO planned for v1).
