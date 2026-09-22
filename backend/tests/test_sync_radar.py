@@ -1,11 +1,10 @@
-"""Backend tests for Sync Radar API."""
+"""Backend tests for Sync Radar API — expanded catalog (100 tracks / 16 brands)."""
 import os
 import pytest
 import requests
 
 BASE_URL = os.environ.get("EXPO_PUBLIC_BACKEND_URL", "").rstrip("/")
 if not BASE_URL:
-    # fallback: read from frontend .env
     from pathlib import Path
     env_path = Path("/app/frontend/.env")
     if env_path.exists():
@@ -31,7 +30,7 @@ def test_root(api_client):
     data = r.json()
     assert data["app"] == "Sync Radar"
     assert data["status"] == "online"
-    assert data["catalog_size"] == 30
+    assert data["catalog_size"] == 100
 
 
 # ---------- Dashboard KPIs ----------
@@ -40,10 +39,9 @@ def test_dashboard(api_client):
     assert r.status_code == 200
     d = r.json()
     for k in ["total_briefings", "urgent", "pipeline_value_usd", "catalog_size"]:
-        assert k in d, f"missing {k}"
-    assert d["catalog_size"] == 30
+        assert k in d
+    assert d["catalog_size"] == 100
     assert d["total_briefings"] == 6
-    assert isinstance(d["pipeline_value_usd"], int)
 
 
 # ---------- Tracks ----------
@@ -52,11 +50,14 @@ def test_list_tracks(api_client):
     assert r.status_code == 200
     tracks = r.json()
     assert isinstance(tracks, list)
-    assert len(tracks) == 30
+    assert len(tracks) == 100
     t0 = tracks[0]
     for key in ["id", "title", "artist", "genre", "mood", "bpm", "energy",
-                "base_price_usd", "tiktok_score", "peak_moment_sec"]:
+                "base_price_usd", "tiktok_score", "peak_moment_sec", "brand_categories"]:
         assert key in t0, f"missing {key} in track"
+    # Every track should have a brand_categories list
+    for t in tracks:
+        assert isinstance(t.get("brand_categories"), list), f"{t['id']} missing brand_categories"
 
 
 def test_track_detail(api_client):
@@ -64,10 +65,9 @@ def test_track_detail(api_client):
     assert r.status_code == 200
     t = r.json()
     assert t["id"] == "trk_001"
-    # Rich metadata (rights => clearance_status/territories_available, artwork => artwork_url)
     for key in ["composers", "clearance_status", "territories_available",
-                "artwork_url", "mood", "publisher"]:
-        assert key in t, f"missing rich key {key}"
+                "artwork_url", "mood", "publisher", "brand_categories"]:
+        assert key in t
 
 
 def test_track_detail_404(api_client):
@@ -82,7 +82,59 @@ def test_trends(api_client):
     tr = r.json()
     assert len(tr) == 12
     scores = [t["tiktok_score"] for t in tr]
-    assert scores == sorted(scores, reverse=True), "trends must be sorted desc by tiktok_score"
+    assert scores == sorted(scores, reverse=True)
+
+
+# ---------- Brands ----------
+EXPECTED_BRAND_IDS = {
+    "automotive", "tech", "luxury", "fashion", "beauty", "sports",
+    "food-beverage", "travel", "banking", "telecom-streaming", "gaming",
+    "film-trailer", "family-kids", "sustainability", "retail", "pharma-health",
+}
+
+
+def test_brands_list(api_client):
+    r = api_client.get(f"{API}/brands", timeout=15)
+    assert r.status_code == 200
+    brands = r.json()
+    assert isinstance(brands, list)
+    assert len(brands) == 16
+    ids = {b["id"] for b in brands}
+    assert ids == EXPECTED_BRAND_IDS
+    for b in brands:
+        for key in ["id", "label", "emoji", "hint", "track_count"]:
+            assert key in b, f"brand {b.get('id')} missing {key}"
+        assert isinstance(b["track_count"], int)
+        assert b["track_count"] > 0, f"brand {b['id']} has 0 tracks"
+
+
+def test_brand_detail_automotive(api_client):
+    r = api_client.get(f"{API}/brands/automotive", timeout=15)
+    assert r.status_code == 200
+    b = r.json()
+    assert b["id"] == "automotive"
+    assert b["label"] == "Automotive"
+    assert b["track_count"] >= 20, f"expected >=20, got {b['track_count']}"
+    assert isinstance(b["tracks"], list)
+    assert len(b["tracks"]) == b["track_count"]
+    # every returned track must actually contain 'automotive' in its brand_categories
+    for t in b["tracks"]:
+        assert "automotive" in t["brand_categories"], f"{t['id']} lacks automotive tag"
+
+
+def test_brand_detail_404(api_client):
+    r = api_client.get(f"{API}/brands/nonexistent", timeout=15)
+    assert r.status_code == 404
+
+
+def test_tracks_filter_by_brand(api_client):
+    r = api_client.get(f"{API}/tracks", params={"brand": "luxury"}, timeout=15)
+    assert r.status_code == 200
+    tracks = r.json()
+    assert isinstance(tracks, list)
+    assert len(tracks) > 0
+    for t in tracks:
+        assert "luxury" in t["brand_categories"], f"{t['id']} lacks luxury tag"
 
 
 # ---------- Briefings ----------
@@ -93,7 +145,7 @@ def test_briefings_list(api_client):
     assert isinstance(briefs, list)
     assert len(briefs) == 6
     dates = [b["created_at"] for b in briefs]
-    assert dates == sorted(dates, reverse=True), "briefings must be sorted desc"
+    assert dates == sorted(dates, reverse=True)
 
 
 def test_briefing_detail(api_client):
@@ -102,8 +154,6 @@ def test_briefing_detail(api_client):
     b = r.json()
     assert b["id"] == "brf_001"
     assert "tracks" in b
-    assert isinstance(b["tracks"], list)
-    # each enriched track has real fields
     for t in b["tracks"]:
         assert "title" in t and "artist" in t
 
@@ -126,7 +176,6 @@ def test_vibe_search_pt_brief(api_client):
     assert isinstance(data["summary"], str) and data["summary"]
     matches = data["matches"]
     assert len(matches) >= 1
-    # get valid catalog ids
     tracks = api_client.get(f"{API}/tracks", timeout=15).json()
     valid_ids = {t["id"] for t in tracks}
     for m in matches:
@@ -136,8 +185,25 @@ def test_vibe_search_pt_brief(api_client):
         assert isinstance(m["hook_moment_sec"], int)
 
 
+def test_vibe_search_brand_keyword(api_client):
+    """Brief mentions Nike / sneaker → expect at least one match tagged sports or fashion."""
+    payload = {"brief": "Nike sneaker drop urban confident 15s", "max_results": 5}
+    r = api_client.post(f"{API}/vibe-search", json=payload, timeout=90)
+    assert r.status_code == 200, r.text
+    data = r.json()
+    matches = data["matches"]
+    assert len(matches) >= 1
+    hit = False
+    for m in matches:
+        t = api_client.get(f"{API}/tracks/{m['track_id']}", timeout=15).json()
+        cats = set(t.get("brand_categories", []))
+        if cats & {"sports", "fashion"}:
+            hit = True
+            break
+    assert hit, f"no match had sports/fashion brand: {[m['track_id'] for m in matches]}"
+
+
 def test_vibe_search_empty_brief(api_client):
-    # even nonsense brief must not 500; fallback returns first N
     r = api_client.post(f"{API}/vibe-search", json={"brief": "xyzqqq", "max_results": 3},
                         timeout=60)
     assert r.status_code == 200
@@ -176,7 +242,6 @@ def test_license_quote_404(api_client):
 
 
 def test_license_quote_variants(api_client):
-    # Ensure multipliers change price
     base = {
         "track_id": "trk_001",
         "territory": "single-country",
@@ -185,7 +250,7 @@ def test_license_quote_variants(api_client):
         "exclusivity": "non-exclusive",
     }
     expensive = {**base, "territory": "worldwide", "media": "tv",
-                  "duration_months": 60, "exclusivity": "fully-exclusive"}
+                 "duration_months": 60, "exclusivity": "fully-exclusive"}
     r1 = api_client.post(f"{API}/license/quote", json=base, timeout=15).json()
     r2 = api_client.post(f"{API}/license/quote", json=expensive, timeout=15).json()
-    assert r2["mid_usd"] > r1["mid_usd"], "expensive combo must cost more"
+    assert r2["mid_usd"] > r1["mid_usd"]

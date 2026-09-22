@@ -33,6 +33,7 @@ export default function RadarHome() {
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
   const trends = useQuery({ queryKey: ["trends"], queryFn: api.trends });
   const briefings = useQuery({ queryKey: ["briefings"], queryFn: api.briefings });
+  const brands = useQuery({ queryKey: ["brands"], queryFn: api.brands });
 
   const loading = dashboard.isLoading || trends.isLoading || briefings.isLoading;
 
@@ -160,6 +161,35 @@ export default function RadarHome() {
             </TouchableOpacity>
           ))}
         </ScrollView>
+
+        {/* Browse by Brand */}
+        <SectionHeader
+          eyebrow="MATCH BY BRAND"
+          title="Browse by industry"
+          subtitle="Every track is tagged for the brand categories it fits best"
+        />
+        <View style={styles.brandGrid}>
+          {brands.data?.map((b) => (
+            <TouchableOpacity
+              key={b.id}
+              testID={`brand-${b.id}`}
+              onPress={() => router.push(`/brands/${b.id}`)}
+              activeOpacity={0.85}
+              style={[
+                styles.brandTile,
+                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+              ]}
+            >
+              <Text style={styles.brandEmoji}>{b.emoji}</Text>
+              <Text style={[styles.brandLabel, { color: colors.onSurface }]} numberOfLines={1}>
+                {b.label}
+              </Text>
+              <Text style={[styles.brandCount, { color: colors.brandPrimary }]}>
+                {b.track_count} tracks
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
         {/* Hot Briefings */}
         <SectionHeader
@@ -396,4 +426,28 @@ const styles = StyleSheet.create({
   briefFoot: { flexDirection: "row", alignItems: "center", marginTop: spacing.md },
   briefBudget: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
   briefMeta: { fontSize: 12, marginLeft: 6 },
+
+  brandGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+  },
+  brandTile: {
+    width: "31.5%",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    minHeight: 96,
+    justifyContent: "space-between",
+  },
+  brandEmoji: { fontSize: 20, marginBottom: 6 },
+  brandLabel: { fontSize: 12, fontWeight: "700", letterSpacing: -0.2 },
+  brandCount: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    marginTop: 4,
+    textTransform: "uppercase",
+  },
 });

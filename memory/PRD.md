@@ -26,8 +26,10 @@ It matches creative briefings from ad agencies, film studios, brands and games t
 - **Backend**: FastAPI + emergentintegrations (Claude Sonnet 4.6 via EMERGENT_LLM_KEY). MongoDB present but not required for MVP (data seeded in `catalog.py`).
 
 ## Data
-- 30 Sony catalog tracks (mock, spanning genres/eras/territories with rich mood + trend metadata).
+- **100 Sony catalog tracks** spanning genres (city pop, hyperpop, latin funk, DnB, k-pop, cinematic, etc.), eras (1972-2024) and territories.
+- **16 brand categories** with track counts: automotive (28), tech (16), luxury (26), fashion (35), beauty (20), sports (15), food-beverage (19), travel (22), banking (11), telecom-streaming (17), gaming (20), film-trailer (22), family-kids (17), sustainability (11), retail (14), pharma-health (7).
 - 6 seeded briefings across A24, Nike, Apple, HBO Max, Wieden+Kennedy Tokyo, Ogilvy São Paulo.
+- **Vibe Search AI now considers brand_categories** — briefs like "Nike sneaker drop" pull tracks explicitly tagged `sports` + `fashion`.
 
 ## What is NOT in the MVP
 - Real audio playback (waveform is animated visual scrubbing; needs a real preview URL + expo-audio in v2).

@@ -14,14 +14,29 @@ from typing import List, Optional, Literal
 from datetime import datetime, timezone
 
 from catalog import (
-    CATALOG,
+    CATALOG as _BASE_CATALOG,
     BRIEFINGS,
     TERRITORY_MULT,
     MEDIA_MULT,
     DURATION_MULT,
     EXCLUSIVITY_MULT,
-    get_track,
 )
+from catalog_extra import BRAND_CATEGORIES, BRAND_MAP_EXISTING, NEW_TRACKS
+
+# Merge: backfill brand_categories on the first 30 tracks and append 70 new ones.
+CATALOG = []
+for t in _BASE_CATALOG:
+    t2 = dict(t)
+    t2["brand_categories"] = BRAND_MAP_EXISTING.get(t["id"], [])
+    CATALOG.append(t2)
+CATALOG.extend(NEW_TRACKS)
+
+
+def get_track(track_id: str):
+    for t in CATALOG:
+        if t["id"] == track_id:
+            return t
+    return None
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -86,14 +101,37 @@ async def root():
 
 
 @api_router.get("/tracks")
-async def list_tracks(genre: Optional[str] = None, mood: Optional[str] = None):
+async def list_tracks(
+    genre: Optional[str] = None, mood: Optional[str] = None, brand: Optional[str] = None
+):
     """List all tracks in the Sony catalog, optionally filtered."""
     tracks = CATALOG
     if genre:
         tracks = [t for t in tracks if genre.lower() in t["genre"].lower()]
     if mood:
         tracks = [t for t in tracks if mood.lower() in [m.lower() for m in t["mood"]]]
+    if brand:
+        tracks = [t for t in tracks if brand.lower() in t.get("brand_categories", [])]
     return tracks
+
+
+@api_router.get("/brands")
+async def list_brands():
+    """List all brand categories with track counts."""
+    out = []
+    for cat in BRAND_CATEGORIES:
+        count = sum(1 for t in CATALOG if cat["id"] in t.get("brand_categories", []))
+        out.append({**cat, "track_count": count})
+    return out
+
+
+@api_router.get("/brands/{brand_id}")
+async def brand_detail(brand_id: str):
+    cat = next((c for c in BRAND_CATEGORIES if c["id"] == brand_id), None)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Brand category not found")
+    tracks = [t for t in CATALOG if brand_id in t.get("brand_categories", [])]
+    return {**cat, "tracks": tracks, "track_count": len(tracks)}
 
 
 @api_router.get("/tracks/{track_id}")
@@ -188,9 +226,11 @@ def _catalog_snapshot() -> str:
     """Compact catalog summary the LLM can reason over."""
     lines = []
     for t in CATALOG:
+        brands = ",".join(t.get("brand_categories", []))
         lines.append(
             f"{t['id']} | {t['title']} — {t['artist']} ({t['year']}) | {t['genre']} | "
-            f"mood: {', '.join(t['mood'])} | bpm {t['bpm']} energy {t['energy']} | {t['description']}"
+            f"mood: {', '.join(t['mood'])} | bpm {t['bpm']} energy {t['energy']} | "
+            f"brands: {brands} | {t['description']}"
         )
     return "\n".join(lines)
 
@@ -206,6 +246,9 @@ def _fallback_match(brief: str, max_results: int = 6) -> VibeSearchResponse:
                 score += 3
         if t["genre"].lower() in brief_lower:
             score += 2
+        for b in t.get("brand_categories", []):
+            if b.replace("-", " ") in brief_lower or b in brief_lower:
+                score += 4
         for token in re.findall(r"\w+", brief_lower):
             if len(token) > 3 and token in t["description"].lower():
                 score += 1
@@ -224,7 +267,7 @@ def _fallback_match(brief: str, max_results: int = 6) -> VibeSearchResponse:
     ]
     return VibeSearchResponse(
         brief=brief,
-        summary="Curated from Sony catalog using keyword resonance.",
+        summary="Curated from Sony catalog using keyword + brand resonance.",
         matches=matches,
     )
 
@@ -242,6 +285,10 @@ async def vibe_search(req: VibeSearchRequest):
             "You are Sync Radar's AI curator for Sony Music's sync licensing team. "
             "Given a creative brief from an ad agency / film / brand, you rank tracks "
             "from Sony's catalog by fit and explain WHY in 2-3 short chip-style reasons.\n\n"
+            "IMPORTANT: match not just mood but also BRAND CATEGORY (the `brands:` field). "
+            "If the brief mentions a category (automotive, tech, luxury, fashion, beauty, sports, "
+            "food-beverage, travel, banking, telecom-streaming, gaming, film-trailer, family-kids, "
+            "sustainability, retail, pharma-health), heavily weight tracks whose brands include it.\n\n"
             "You MUST respond with ONLY a valid JSON object matching this schema:\n"
             "{\n"
             '  "summary": "<one line curator note>",\n'

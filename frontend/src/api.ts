@@ -42,6 +42,7 @@ export type Track = {
   peak_moment_sec: number;
   description: string;
   base_price_usd: number;
+  brand_categories?: string[];
 };
 
 export type Briefing = {
@@ -97,13 +98,26 @@ export type LicenseQuote = {
   };
 };
 
+export type BrandCategory = {
+  id: string;
+  label: string;
+  emoji: string;
+  hint: string;
+  track_count: number;
+};
+
+export type BrandDetail = BrandCategory & { tracks: Track[] };
+
 export const api = {
   dashboard: () => req<Dashboard>("/dashboard"),
-  tracks: () => req<Track[]>("/tracks"),
+  tracks: (brand?: string) =>
+    req<Track[]>(`/tracks${brand ? `?brand=${brand}` : ""}`),
   track: (id: string) => req<Track>(`/tracks/${id}`),
   trends: () => req<Track[]>("/trends"),
   briefings: () => req<Briefing[]>("/briefings"),
   briefing: (id: string) => req<Briefing>(`/briefings/${id}`),
+  brands: () => req<BrandCategory[]>("/brands"),
+  brand: (id: string) => req<BrandDetail>(`/brands/${id}`),
   vibeSearch: (brief: string) =>
     req<VibeSearchResponse>("/vibe-search", {
       method: "POST",
