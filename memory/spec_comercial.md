@@ -10,6 +10,8 @@
 
 ## 1. Sumário Executivo
 
+> **Pipeline atual (live · direto do dashboard):** {{LIVE_PIPELINE_USD}} em negociação · {{LIVE_BRIEFINGS}} briefings ativos · {{LIVE_URGENT}} urgentes · catálogo com {{LIVE_CATALOG_SIZE}} faixas indexadas.
+
 O mercado global de **sync licensing** (licenciamento de música para publicidade, filmes, séries, jogos e marcas) movimenta **~US$ 3,5 bilhões/ano** e cresce 8-10% ao ano. Para gravadoras majors, sync é a categoria mais lucrativa por margem (>70%) e a mais dependente de **conhecimento humano do catálogo**.
 
 Hoje o time de sync da Sony:

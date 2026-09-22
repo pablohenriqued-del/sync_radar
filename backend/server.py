@@ -23,7 +23,17 @@ from catalog import (
     EXCLUSIVITY_MULT,
 )
 from catalog_extra import BRAND_CATEGORIES, BRAND_MAP_EXISTING, NEW_TRACKS
-from docs import DOC_SLUGS, list_docs, render_doc_html, render_doc_pdf, render_doc_pptx
+from docs import (
+    DOC_SLUGS,
+    BRANDS,
+    list_docs,
+    list_brands,
+    get_brand,
+    build_live_ctx,
+    render_doc_html,
+    render_doc_pdf,
+    render_doc_pptx,
+)
 
 # Merge: backfill brand_categories on the first 30 tracks and append 70 new ones.
 CATALOG = []
@@ -185,9 +195,7 @@ async def get_briefing(brief_id: str):
     raise HTTPException(status_code=404, detail="Briefing not found")
 
 
-@api_router.get("/dashboard")
-async def dashboard():
-    """KPIs for the home / radar screen."""
+def _dashboard_data() -> dict:
     total_briefings = len(BRIEFINGS)
     urgent = sum(1 for b in BRIEFINGS if b["status"] == "urgent")
     in_neg = sum(1 for b in BRIEFINGS if b["status"] == "in-negotiation")
@@ -200,7 +208,14 @@ async def dashboard():
         "won_this_week": won,
         "pipeline_value_usd": pipeline_value,
         "catalog_size": len(CATALOG),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@api_router.get("/dashboard")
+async def dashboard():
+    """KPIs for the home / radar screen."""
+    return _dashboard_data()
 
 
 # ---------------------------------------------------------------------------
@@ -618,37 +633,51 @@ async def api_docs():
     return list_docs()
 
 
+@api_router.get("/branding")
+async def api_branding():
+    return list_brands()
+
+
+async def _live_ctx(slug: str):
+    if slug != "comercial":
+        return None
+    return build_live_ctx(_dashboard_data())
+
+
 @api_router.get("/docs/{slug}.pdf")
-async def doc_pdf(slug: str):
+async def doc_pdf(slug: str, brand: str = "sony"):
     if slug not in DOC_SLUGS:
         raise HTTPException(status_code=404, detail="Doc not found")
-    pdf = render_doc_pdf(slug)
+    ctx = await _live_ctx(slug)
+    pdf = render_doc_pdf(slug, brand=get_brand(brand), live_ctx=ctx)
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="sync-radar-{slug}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="sync-radar-{slug}-{brand}.pdf"'},
     )
 
 
 @api_router.get("/docs/{slug}.pptx")
-async def doc_pptx(slug: str):
+async def doc_pptx(slug: str, brand: str = "sony"):
     if slug not in DOC_SLUGS:
         raise HTTPException(status_code=404, detail="Doc not found")
-    pptx = render_doc_pptx(slug)
+    ctx = await _live_ctx(slug)
+    pptx = render_doc_pptx(slug, brand=get_brand(brand), live_ctx=ctx)
     return Response(
         content=pptx,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         headers={
-            "Content-Disposition": f'attachment; filename="sync-radar-{slug}.pptx"'
+            "Content-Disposition": f'attachment; filename="sync-radar-{slug}-{brand}.pptx"'
         },
     )
 
 
 @api_router.get("/docs/{slug}", response_class=HTMLResponse)
-async def doc_html(slug: str):
+async def doc_html(slug: str, brand: str = "sony"):
     if slug not in DOC_SLUGS:
         raise HTTPException(status_code=404, detail="Doc not found")
-    return HTMLResponse(render_doc_html(slug))
+    ctx = await _live_ctx(slug)
+    return HTMLResponse(render_doc_html(slug, brand=get_brand(brand), live_ctx=ctx))
 
 
 # ---------------------------------------------------------------------------

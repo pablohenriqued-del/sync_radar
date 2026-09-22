@@ -6,17 +6,28 @@ import {
   ActivityIndicator,
   Platform,
   Linking,
+  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { WebView } from "react-native-webview";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as Haptics from "expo-haptics";
-import { ChevronLeft, Download, FileDown } from "lucide-react-native";
+import { ChevronLeft, Download, FileDown, Palette } from "lucide-react-native";
 
 import { useTheme, spacing, radius } from "@/src/theme";
 
 const BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL as string;
+
+type Brand = {
+  id: string;
+  label: string;
+  tagline: string;
+  accent: string;
+  accent_soft: string;
+  surface: string;
+  hero_image: string;
+};
 
 const TITLES: Record<string, string> = {
   tecnica: "Especificação Técnica",
@@ -29,15 +40,35 @@ export default function DocViewer() {
   const { colors } = useTheme();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [brands, setBrands] = useState<Brand[]>([]);
+  const [brandId, setBrandId] = useState<string>("sony");
 
-  const htmlUrl = `${BASE_URL}/api/docs/${slug}`;
-  const pdfUrl = `${BASE_URL}/api/docs/${slug}.pdf`;
-  const pptxUrl = `${BASE_URL}/api/docs/${slug}.pptx`;
+  useEffect(() => {
+    fetch(`${BASE_URL}/api/branding`)
+      .then((r) => r.json())
+      .then((data: Brand[]) => setBrands(data))
+      .catch(() => {});
+  }, []);
+
+  const htmlUrl = useMemo(
+    () => `${BASE_URL}/api/docs/${slug}?brand=${brandId}`,
+    [slug, brandId],
+  );
+  const pdfUrl = `${BASE_URL}/api/docs/${slug}.pdf?brand=${brandId}`;
+  const pptxUrl = `${BASE_URL}/api/docs/${slug}.pptx?brand=${brandId}`;
 
   async function download(url: string) {
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     await Linking.openURL(url);
   }
+
+  function pick(b: string) {
+    if (Platform.OS !== "web") Haptics.selectionAsync();
+    setLoading(true);
+    setBrandId(b);
+  }
+
+  const activeBrand = brands.find((b) => b.id === brandId);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.surface }]} testID={`doc-view-${slug}`}>
@@ -50,26 +81,81 @@ export default function DocViewer() {
         >
           <ChevronLeft color={colors.onSurface} size={22} strokeWidth={2} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.onSurface }]} numberOfLines={1}>
-          {TITLES[slug as string] ?? "Document"}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: colors.onSurface }]} numberOfLines={1}>
+            {TITLES[slug as string] ?? "Document"}
+          </Text>
+          {activeBrand && slug === "comercial" && (
+            <Text style={[styles.liveTag, { color: colors.success }]}>● LIVE numbers</Text>
+          )}
+        </View>
+      </View>
+
+      {/* Brand picker */}
+      <View style={styles.brandBarWrap}>
+        <View style={styles.brandBarHeader}>
+          <Palette color={colors.muted} size={12} strokeWidth={2} />
+          <Text style={[styles.brandBarLbl, { color: colors.muted }]}>BRAND SKIN</Text>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.brandRow}
+          style={{ maxHeight: 56, flexGrow: 0 }}
+        >
+          {brands.map((b) => {
+            const active = b.id === brandId;
+            return (
+              <TouchableOpacity
+                key={b.id}
+                testID={`brand-skin-${b.id}`}
+                onPress={() => pick(b.id)}
+                activeOpacity={0.85}
+                style={[
+                  styles.brandChip,
+                  {
+                    backgroundColor: active ? b.accent : colors.surfaceSecondary,
+                    borderColor: active ? b.accent : colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.brandDot,
+                    { backgroundColor: active ? "#FFFFFF" : b.accent },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.brandChipTxt,
+                    { color: active ? "#FFFFFF" : colors.onSurfaceTertiary },
+                  ]}
+                >
+                  {b.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <View style={{ flex: 1 }}>
         {Platform.OS === "web" ? (
           <iframe
+            key={brandId}
             src={htmlUrl}
             style={{
               flex: 1,
               width: "100%",
               height: "100%",
               border: 0,
-              backgroundColor: "#030303",
+              backgroundColor: colors.surface,
             }}
             onLoad={() => setLoading(false)}
           />
         ) : (
           <WebView
+            key={brandId}
             testID="doc-webview"
             source={{ uri: htmlUrl }}
             style={{ backgroundColor: colors.surface }}
@@ -104,7 +190,10 @@ export default function DocViewer() {
           testID="dl-pdf"
           onPress={() => download(pdfUrl)}
           activeOpacity={0.88}
-          style={[styles.dlBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
+          style={[
+            styles.dlBtn,
+            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+          ]}
         >
           <FileDown color={colors.onSurface} size={16} strokeWidth={2} />
           <Text style={[styles.dlTxt, { color: colors.onSurface }]}>PDF</Text>
@@ -113,10 +202,16 @@ export default function DocViewer() {
           testID="dl-pptx"
           onPress={() => download(pptxUrl)}
           activeOpacity={0.88}
-          style={[styles.dlBtn, { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary }]}
+          style={[
+            styles.dlBtn,
+            {
+              backgroundColor: activeBrand?.accent ?? colors.brandPrimary,
+              borderColor: activeBrand?.accent ?? colors.brandPrimary,
+            },
+          ]}
         >
-          <Download color={colors.onBrandPrimary} size={16} strokeWidth={2.2} />
-          <Text style={[styles.dlTxt, { color: colors.onBrandPrimary }]}>PPTX</Text>
+          <Download color="#FFFFFF" size={16} strokeWidth={2.2} />
+          <Text style={[styles.dlTxt, { color: "#FFFFFF" }]}>PPTX</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -139,7 +234,45 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  title: { fontSize: 17, fontWeight: "700", letterSpacing: -0.3, flex: 1 },
+  title: { fontSize: 17, fontWeight: "700", letterSpacing: -0.3 },
+  liveTag: { fontSize: 10, fontWeight: "800", letterSpacing: 1.4, marginTop: 2 },
+
+  brandBarWrap: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.06)",
+  },
+  brandBarHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 10,
+  },
+  brandBarLbl: { fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
+  brandRow: {
+    paddingHorizontal: spacing.lg,
+    gap: 8,
+    alignItems: "center",
+    height: 56,
+  },
+  brandChip: {
+    flexShrink: 0,
+    height: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  brandDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  brandChipTxt: { fontSize: 12, fontWeight: "700", letterSpacing: 0.3 },
+
   loading: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: "center",
