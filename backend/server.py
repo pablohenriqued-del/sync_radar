@@ -11,7 +11,7 @@ import re
 import uuid
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List, Optional, Literal
+from typing import List, Optional, Literal, Dict
 from datetime import datetime, timezone
 
 from catalog import (
@@ -23,6 +23,13 @@ from catalog import (
     EXCLUSIVITY_MULT,
 )
 from catalog_extra import BRAND_CATEGORIES, BRAND_MAP_EXISTING, NEW_TRACKS
+from clearance import (
+    CLEARANCE_CONFLICTS,
+    SEVERITY_ORDER,
+    all_flagged_tracks,
+    enriched_status,
+    get_conflicts,
+)
 from docs import (
     DOC_SLUGS,
     BRANDS,
@@ -499,6 +506,8 @@ class DealRoomTrack(BaseModel):
     quote_high: int
     votes_up: int = 0
     votes_down: int = 0
+    plays: int = 0
+    comments: List[Dict] = Field(default_factory=list)
 
 
 class DealRoomResponse(BaseModel):
@@ -623,6 +632,146 @@ async def vote_deal_room(code: str, req: VoteRequest):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Deal room or track not found")
     return await get_deal_room(code)
+
+
+class PlayRequest(BaseModel):
+    track_id: str
+
+
+@api_router.post("/deal-rooms/{code}/play", response_model=DealRoomResponse)
+async def play_deal_room(code: str, req: PlayRequest):
+    result = await db.deal_rooms.update_one(
+        {"code": code.upper(), "quotes.track_id": req.track_id},
+        {"$inc": {"quotes.$.plays": 1}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Deal room or track not found")
+    return await get_deal_room(code)
+
+
+class CommentRequest(BaseModel):
+    track_id: str
+    text: str
+    author: str = "Guest"
+
+
+@api_router.post("/deal-rooms/{code}/comment", response_model=DealRoomResponse)
+async def comment_deal_room(code: str, req: CommentRequest):
+    text = req.text.strip()[:400]
+    if not text:
+        raise HTTPException(status_code=400, detail="Empty comment")
+    comment = {
+        "author": req.author.strip()[:60] or "Guest",
+        "text": text,
+        "at": datetime.now(timezone.utc).isoformat(),
+    }
+    result = await db.deal_rooms.update_one(
+        {"code": code.upper(), "quotes.track_id": req.track_id},
+        {"$push": {"quotes.$.comments": comment}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Deal room or track not found")
+    return await get_deal_room(code)
+
+
+@api_router.get("/deal-rooms/{code}/analytics")
+async def deal_room_analytics(code: str):
+    room = await get_deal_room(code)
+    quotes = room.quotes
+    if not quotes:
+        return {"code": room.code, "total_plays": 0, "total_votes": 0,
+                "winner": None, "leaderboard": [], "activity": []}
+
+    def score(q):
+        return q.votes_up * 3 + q.plays - q.votes_down * 2
+
+    leaderboard = []
+    for q in quotes:
+        t = next((x for x in room.tracks if x["id"] == q.track_id), None)
+        if not t:
+            continue
+        leaderboard.append({
+            "track_id": q.track_id,
+            "title": t["title"],
+            "artist": t["artist"],
+            "artwork_url": t["artwork_url"],
+            "plays": q.plays,
+            "votes_up": q.votes_up,
+            "votes_down": q.votes_down,
+            "comments_count": len(q.comments),
+            "quote_mid": q.quote_mid,
+            "score": score(q),
+        })
+    leaderboard.sort(key=lambda r: r["score"], reverse=True)
+    winner = leaderboard[0] if leaderboard else None
+
+    total_plays = sum(q.plays for q in quotes)
+    total_votes = sum(q.votes_up + q.votes_down for q in quotes)
+    total_comments = sum(len(q.comments) for q in quotes)
+
+    # activity feed (last 8 comments across tracks)
+    activity: List[Dict] = []
+    for q in quotes:
+        t = next((x for x in room.tracks if x["id"] == q.track_id), None)
+        for c in q.comments:
+            activity.append({
+                "track_id": q.track_id,
+                "track_title": t["title"] if t else q.track_id,
+                "author": c["author"],
+                "text": c["text"],
+                "at": c["at"],
+            })
+    activity.sort(key=lambda a: a["at"], reverse=True)
+    activity = activity[:8]
+
+    return {
+        "code": room.code,
+        "briefing_project": room.briefing.get("project"),
+        "briefing_client": room.briefing.get("client"),
+        "total_plays": total_plays,
+        "total_votes": total_votes,
+        "total_comments": total_comments,
+        "winner": winner,
+        "leaderboard": leaderboard,
+        "activity": activity,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Legal clearance portal
+# ---------------------------------------------------------------------------
+@api_router.get("/clearance")
+async def list_clearance():
+    return {
+        "flagged": all_flagged_tracks(CATALOG),
+        "counts": {
+            "blocked": sum(
+                1 for t in CATALOG
+                if enriched_status(t) == "blocked"
+            ),
+            "pending": sum(
+                1 for t in CATALOG
+                if enriched_status(t) == "pending"
+            ),
+            "warning": sum(
+                1 for tid, conflicts in CLEARANCE_CONFLICTS.items()
+                if any(c["severity"] == "warning" for c in conflicts)
+            ),
+            "total_flagged": len(all_flagged_tracks(CATALOG)),
+        },
+    }
+
+
+@api_router.get("/clearance/{track_id}")
+async def clearance_for_track(track_id: str):
+    t = get_track(track_id)
+    if not t:
+        raise HTTPException(status_code=404, detail="Track not found")
+    return {
+        "track": t,
+        "enriched_status": enriched_status(t),
+        "conflicts": get_conflicts(track_id),
+    }
 
 
 # ---------------------------------------------------------------------------

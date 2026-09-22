@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
-import { ArrowUpRight, TrendingUp, Zap, Users, FileText } from "lucide-react-native";
+import { ArrowUpRight, TrendingUp, Zap, Users, FileText, Shield } from "lucide-react-native";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
@@ -63,8 +63,10 @@ export default function RadarHome() {
             <View style={styles.brandRow}>
               <View style={[styles.brandDot, { backgroundColor: colors.brandPrimary }]} />
               <Text style={[styles.brandText, { color: colors.muted }]}>
-                SYNC RADAR · SONY MUSIC
+                SYNC RADAR
               </Text>
+              <View style={styles.sonyDivider} />
+              <Text style={styles.sonyMark}>SONY</Text>
             </View>
             <Text style={[styles.heroTitle, { color: colors.onSurface }]}>
               Every catalog{"\n"}moment,{" "}
@@ -132,6 +134,33 @@ export default function RadarHome() {
             </Text>
             <Text style={[styles.docsSub, { color: colors.muted }]}>
               Ler no app · exportar em PDF ou PPTX
+            </Text>
+          </View>
+          <ArrowUpRight color={colors.muted} size={20} strokeWidth={2} />
+        </TouchableOpacity>
+
+        {/* Clearance portal entry point */}
+        <TouchableOpacity
+          testID="open-clearance"
+          onPress={() => router.push("/clearance")}
+          activeOpacity={0.88}
+          style={[
+            styles.docsRow,
+            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, marginTop: spacing.md },
+          ]}
+        >
+          <View style={[styles.docsIcon, { backgroundColor: colors.brandTertiary }]}>
+            <Shield color={colors.brandPrimary} size={18} strokeWidth={2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.docsEyebrow, { color: colors.brandPrimary }]}>
+              CLEARANCE PORTAL
+            </Text>
+            <Text style={[styles.docsTitle, { color: colors.onSurface }]}>
+              Direitos & conflitos
+            </Text>
+            <Text style={[styles.docsSub, { color: colors.muted }]}>
+              Samples · territórios · pendências jurídicas
             </Text>
           </View>
           <ArrowUpRight color={colors.muted} size={20} strokeWidth={2} />
@@ -333,6 +362,19 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 2,
+  },
+  sonyDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    marginHorizontal: 4,
+  },
+  sonyMark: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "900",
+    letterSpacing: 4,
+    fontFamily: "Georgia",
   },
   heroTitle: {
     fontSize: 42,

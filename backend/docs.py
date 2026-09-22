@@ -191,6 +191,13 @@ html, body {
 .cover .logo-label {
   color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 2.4px; text-transform: uppercase;
 }
+.cover .logo-divider {
+  width: 1px; height: 14px; background: rgba(255,255,255,0.25); margin: 0 4px;
+}
+.cover .logo-partner {
+  color: #fff; font-family: 'Georgia', serif;
+  font-size: 17px; font-weight: 900; letter-spacing: 4.5px;
+}
 .cover .doc-kind {
   color: var(--brand); font-size: 12px; font-weight: 800; letter-spacing: 3px;
   text-transform: uppercase; margin-bottom: 12px;
@@ -377,7 +384,9 @@ def render_doc_html(
   <div class="scrim"></div>
   <div class="logo-row">
     <div class="logo-dot"></div>
-    <div class="logo-label">SYNC RADAR · {brand['label'].upper()}</div>
+    <div class="logo-label">SYNC RADAR</div>
+    <div class="logo-divider"></div>
+    <div class="logo-partner">{brand['label'].upper()}</div>
   </div>
   <div class="inner">
     <div class="rule"></div>
@@ -458,10 +467,15 @@ def _hero_cover_slide(prs, meta: Dict, brand: Dict):
     vignette.fill.transparency = 0.7  # not directly supported; fallback: leave solid
 
     # Brand row
-    dot = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.7), Inches(0.75), Inches(0.15), Inches(0.15))
+    dot = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.7), Inches(0.78), Inches(0.14), Inches(0.14))
     dot.fill.solid(); dot.fill.fore_color.rgb = accent; dot.line.fill.background()
-    _add_text(slide, 0.95, 0.68, 8, 0.35, f"SYNC RADAR · {brand['label'].upper()}",
+    _add_text(slide, 0.95, 0.7, 2.4, 0.35, "SYNC RADAR",
               size=11, color=_hex_to_rgb("#FFFFFF"), bold=True)
+    # divider bar
+    divb = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(2.55), Inches(0.78), Inches(0.02), Inches(0.18))
+    divb.fill.solid(); divb.fill.fore_color.rgb = _hex_to_rgb("#3a3a3c"); divb.line.fill.background()
+    _add_text(slide, 2.7, 0.63, 4, 0.5, brand["label"].upper(),
+              size=16, color=_hex_to_rgb("#FFFFFF"), bold=True, font="Georgia")
 
     # Small rule
     rule = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(2.4), Inches(0.5), Inches(0.05))

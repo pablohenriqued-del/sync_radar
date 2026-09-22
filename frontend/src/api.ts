@@ -114,6 +114,59 @@ export type PitchEmail = {
   source: "llm" | "fallback";
 };
 
+export type ClearanceConflict = {
+  territory: string;
+  severity: "blocked" | "pending" | "warning";
+  issue: string;
+  expires: string | null;
+};
+
+export type ClearanceRow = {
+  track: Track;
+  sample_info: string | null;
+  conflicts: ClearanceConflict[];
+  enriched_status: "clear" | "pending" | "blocked";
+};
+
+export type ClearanceOverview = {
+  flagged: ClearanceRow[];
+  counts: {
+    blocked: number;
+    pending: number;
+    warning: number;
+    total_flagged: number;
+  };
+};
+
+export type DealRoomAnalytics = {
+  code: string;
+  briefing_project?: string;
+  briefing_client?: string;
+  total_plays: number;
+  total_votes: number;
+  total_comments: number;
+  winner: null | {
+    track_id: string;
+    title: string;
+    artist: string;
+    artwork_url: string;
+    plays: number;
+    votes_up: number;
+    votes_down: number;
+    comments_count: number;
+    quote_mid: number;
+    score: number;
+  };
+  leaderboard: DealRoomAnalytics["winner"][];
+  activity: Array<{
+    track_id: string;
+    track_title: string;
+    author: string;
+    text: string;
+    at: string;
+  }>;
+};
+
 export type DealRoomTrack = {
   track_id: string;
   quote_low: number;
@@ -121,6 +174,8 @@ export type DealRoomTrack = {
   quote_high: number;
   votes_up: number;
   votes_down: number;
+  plays: number;
+  comments: Array<{ author: string; text: string; at: string }>;
 };
 
 export type DealRoom = {
@@ -181,4 +236,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ track_id, vote }),
     }),
+  playDealRoom: (code: string, track_id: string) =>
+    req<DealRoom>(`/deal-rooms/${code}/play`, {
+      method: "POST",
+      body: JSON.stringify({ track_id }),
+    }),
+  commentDealRoom: (code: string, track_id: string, text: string, author: string) =>
+    req<DealRoom>(`/deal-rooms/${code}/comment`, {
+      method: "POST",
+      body: JSON.stringify({ track_id, text, author }),
+    }),
+  dealRoomAnalytics: (code: string) =>
+    req<DealRoomAnalytics>(`/deal-rooms/${code}/analytics`),
+  clearance: () => req<ClearanceOverview>("/clearance"),
 };
