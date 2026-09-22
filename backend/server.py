@@ -102,16 +102,34 @@ async def root():
 
 @api_router.get("/tracks")
 async def list_tracks(
-    genre: Optional[str] = None, mood: Optional[str] = None, brand: Optional[str] = None
+    genre: Optional[str] = None,
+    mood: Optional[str] = None,
+    brand: Optional[str] = None,
+    brands: Optional[str] = None,
+    mode: str = "all",
 ):
-    """List all tracks in the Sony catalog, optionally filtered."""
+    """List all tracks in the Sony catalog, optionally filtered.
+    - `brand` (single) or `brands` (comma-separated) → filter by brand_categories.
+    - `mode=all` (default) requires every brand to match; `mode=any` matches if any brand matches.
+    """
     tracks = CATALOG
     if genre:
         tracks = [t for t in tracks if genre.lower() in t["genre"].lower()]
     if mood:
         tracks = [t for t in tracks if mood.lower() in [m.lower() for m in t["mood"]]]
-    if brand:
-        tracks = [t for t in tracks if brand.lower() in t.get("brand_categories", [])]
+
+    brand_set = []
+    if brands:
+        brand_set = [b.strip().lower() for b in brands.split(",") if b.strip()]
+    elif brand:
+        brand_set = [brand.strip().lower()]
+    if brand_set:
+        def match(t):
+            cats = [c.lower() for c in t.get("brand_categories", [])]
+            if mode == "any":
+                return any(b in cats for b in brand_set)
+            return all(b in cats for b in brand_set)
+        tracks = [t for t in tracks if match(t)]
     return tracks
 
 
@@ -348,6 +366,246 @@ async def vibe_search(req: VibeSearchRequest):
     except Exception as e:
         logging.exception("Vibe search LLM failed, falling back: %s", e)
         return _fallback_match(req.brief, req.max_results)
+
+
+# ---------------------------------------------------------------------------
+# Auto Pitch Email — turn a track into a ready-to-send agency pitch
+# ---------------------------------------------------------------------------
+class PitchEmailRequest(BaseModel):
+    track_id: str
+    agency: str
+    campaign: str
+    contact_first_name: Optional[str] = None
+
+
+class PitchEmailResponse(BaseModel):
+    subject: str
+    body: str
+    source: str  # "llm" | "fallback"
+
+
+def _fallback_pitch(track: dict, agency: str, campaign: str, first_name: Optional[str]) -> PitchEmailResponse:
+    hello = f"Hi {first_name}," if first_name else f"Hi {agency} team,"
+    subject = f"{track['title']} · {track['artist']} — a Sony catalog pick for {campaign}"
+    body = (
+        f"{hello}\n\n"
+        f"Following up on the brief for {campaign}. I dropped a Sony catalog pick that fits the tone: "
+        f"'{track['title']}' by {track['artist']} ({track['year']}). "
+        f"It sits in the {track['genre'].lower()} lane with a mood we'd call "
+        f"{', '.join(track['mood'][:3])} — the peak moment lands at {track['peak_moment_sec']}s "
+        f"which cuts cleanly to 15/30/60s.\n\n"
+        f"Rights are pre-checked: composers on file ({', '.join(track['composers'])}), "
+        f"{'no samples' if not track['has_samples'] else 'samples cleared'}, "
+        f"available for {', '.join(track['territories_available'])}. "
+        f"Base sync fee starts at ${track['base_price_usd']:,} — quote adjusts to territory, media and term.\n\n"
+        f"Happy to send the auto-cut and a live quote in the app. Let me know if you want a hold.\n\n"
+        f"— Sony Music Sync Team"
+    )
+    return PitchEmailResponse(subject=subject, body=body, source="fallback")
+
+
+@api_router.post("/pitch-email", response_model=PitchEmailResponse)
+async def pitch_email(req: PitchEmailRequest):
+    track = get_track(req.track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Track not found")
+
+    if not EMERGENT_LLM_KEY:
+        return _fallback_pitch(track, req.agency, req.campaign, req.contact_first_name)
+
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+
+        sys_msg = (
+            "You are a Sony Music sync licensing rep writing a short, tasteful pitch email "
+            "to an agency. Warm, concise, expert. Reference the track's actual mood, era, "
+            "and brand fit — never invent facts. Output ONLY valid JSON: "
+            '{"subject": "...", "body": "..."}. '
+            "Body should be 90-140 words, one greeting line, 2 tight paragraphs, and a friendly sign-off from the Sony Music Sync Team. "
+            "No markdown, no bullet lists, no emojis."
+        )
+        track_ctx = (
+            f"Track: {track['title']} — {track['artist']} ({track['year']}), {track['genre']}. "
+            f"Mood: {', '.join(track['mood'])}. Energy {track['energy']}, BPM {track['bpm']}. "
+            f"Peak at {track['peak_moment_sec']}s. Composers: {', '.join(track['composers'])}. "
+            f"Samples: {'yes — ' + (track.get('sample_info') or '') if track.get('has_samples') else 'no samples'}. "
+            f"Territories: {', '.join(track['territories_available'])}. "
+            f"Base sync fee: ${track['base_price_usd']:,}. Description: {track['description']} "
+            f"Brand fit: {', '.join(track.get('brand_categories', []))}."
+        )
+        user_txt = (
+            f"Agency: {req.agency}. Campaign: {req.campaign}. "
+            f"Contact first name: {req.contact_first_name or 'not provided'}.\n\n"
+            f"Track context:\n{track_ctx}"
+        )
+
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=str(uuid.uuid4()),
+            system_message=sys_msg,
+        ).with_model("anthropic", "claude-sonnet-4-6")
+        raw = await chat.send_message(UserMessage(text=user_txt))
+        cleaned = raw.strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^```(?:json)?", "", cleaned).strip()
+            cleaned = re.sub(r"```$", "", cleaned).strip()
+        data = json.loads(cleaned)
+        return PitchEmailResponse(
+            subject=str(data.get("subject", "")).strip(),
+            body=str(data.get("body", "")).strip(),
+            source="llm",
+        )
+    except Exception as e:
+        logging.exception("Pitch email LLM failed, falling back: %s", e)
+        return _fallback_pitch(track, req.agency, req.campaign, req.contact_first_name)
+
+
+# ---------------------------------------------------------------------------
+# Deal Rooms — shareable link for a briefing, agency can vote on tracks
+# ---------------------------------------------------------------------------
+def _new_code(n: int = 6) -> str:
+    import secrets
+    alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(n))
+
+
+class CreateDealRoomRequest(BaseModel):
+    briefing_id: str
+    track_ids: List[str]
+    quotes: List[LicenseQuoteRequest] = Field(default_factory=list)  # optional per-track params
+
+
+class DealRoomTrack(BaseModel):
+    track_id: str
+    quote_low: int
+    quote_mid: int
+    quote_high: int
+    votes_up: int = 0
+    votes_down: int = 0
+
+
+class DealRoomResponse(BaseModel):
+    code: str
+    briefing_id: str
+    briefing: dict
+    tracks: List[dict]  # enriched tracks
+    quotes: List[DealRoomTrack]
+    created_at: str
+
+
+def _compute_quote(track: dict, req: Optional[LicenseQuoteRequest]) -> DealRoomTrack:
+    """Compute low/mid/high USD for a deal-room track. If no params, use base fee."""
+    if req is None:
+        base = track["base_price_usd"]
+        return DealRoomTrack(
+            track_id=track["id"],
+            quote_low=int(base * 0.85),
+            quote_mid=base,
+            quote_high=int(base * 1.2),
+        )
+    t_m = TERRITORY_MULT.get(req.territory, 1.0)
+    m_m = MEDIA_MULT.get(req.media, 1.0)
+    d_m = DURATION_MULT.get(req.duration_months, 1.0)
+    e_m = EXCLUSIVITY_MULT.get(req.exclusivity, 1.0)
+    total = t_m * m_m * d_m * e_m
+    mid = int(track["base_price_usd"] * total)
+    return DealRoomTrack(
+        track_id=track["id"],
+        quote_low=int(mid * 0.85),
+        quote_mid=mid,
+        quote_high=int(mid * 1.2),
+    )
+
+
+def _briefing_by_id(bid: str) -> Optional[dict]:
+    for b in BRIEFINGS:
+        if b["id"] == bid:
+            return b
+    return None
+
+
+@api_router.post("/deal-rooms", response_model=DealRoomResponse)
+async def create_deal_room(req: CreateDealRoomRequest):
+    brief = _briefing_by_id(req.briefing_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Briefing not found")
+    tracks = []
+    quote_reqs = req.quotes if req.quotes else [None] * len(req.track_ids)
+    dr_tracks: List[DealRoomTrack] = []
+    for i, tid in enumerate(req.track_ids):
+        t = get_track(tid)
+        if not t:
+            continue
+        tracks.append(t)
+        qreq = quote_reqs[i] if i < len(quote_reqs) else None
+        dr_tracks.append(_compute_quote(t, qreq))
+
+    if not tracks:
+        raise HTTPException(status_code=400, detail="No valid tracks to shortlist")
+
+    # Try up to 5 times to get a unique code
+    for _ in range(5):
+        code = _new_code()
+        existing = await db.deal_rooms.find_one({"code": code})
+        if not existing:
+            break
+    else:
+        code = _new_code(8)
+
+    doc = {
+        "code": code,
+        "briefing_id": brief["id"],
+        "track_ids": [t["id"] for t in tracks],
+        "quotes": [q.model_dump() for q in dr_tracks],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.deal_rooms.insert_one(doc)
+
+    return DealRoomResponse(
+        code=code,
+        briefing_id=brief["id"],
+        briefing=brief,
+        tracks=tracks,
+        quotes=dr_tracks,
+        created_at=doc["created_at"],
+    )
+
+
+@api_router.get("/deal-rooms/{code}", response_model=DealRoomResponse)
+async def get_deal_room(code: str):
+    doc = await db.deal_rooms.find_one({"code": code.upper()}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Deal room not found")
+    brief = _briefing_by_id(doc["briefing_id"])
+    if not brief:
+        raise HTTPException(status_code=404, detail="Briefing no longer available")
+    tracks = [get_track(tid) for tid in doc["track_ids"] if get_track(tid)]
+    quotes = [DealRoomTrack(**q) for q in doc["quotes"]]
+    return DealRoomResponse(
+        code=doc["code"],
+        briefing_id=doc["briefing_id"],
+        briefing=brief,
+        tracks=tracks,
+        quotes=quotes,
+        created_at=doc["created_at"],
+    )
+
+
+class VoteRequest(BaseModel):
+    track_id: str
+    vote: Literal["up", "down"]
+
+
+@api_router.post("/deal-rooms/{code}/vote", response_model=DealRoomResponse)
+async def vote_deal_room(code: str, req: VoteRequest):
+    field = "votes_up" if req.vote == "up" else "votes_down"
+    result = await db.deal_rooms.update_one(
+        {"code": code.upper(), "quotes.track_id": req.track_id},
+        {"$inc": {f"quotes.$.{field}": 1}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Deal room or track not found")
+    return await get_deal_room(code)
 
 
 # ---------------------------------------------------------------------------

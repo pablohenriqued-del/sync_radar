@@ -10,7 +10,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
-import { ChevronLeft, ArrowRight, MapPin, Tv, Clock, Lock } from "lucide-react-native";
+import { ChevronLeft, ArrowRight, MapPin, Tv, Clock, Lock, Users2 } from "lucide-react-native";
+import { useState } from "react";
+import * as Haptics from "expo-haptics";
+import { Platform } from "react-native";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
@@ -29,6 +32,24 @@ export default function BriefingDetail() {
   const router = useRouter();
 
   const brief = useQuery({ queryKey: ["briefing", id], queryFn: () => api.briefing(id!) });
+  const [creating, setCreating] = useState(false);
+
+  async function createRoom() {
+    if (!brief.data) return;
+    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setCreating(true);
+    try {
+      const room = await api.createDealRoom({
+        briefing_id: brief.data.id,
+        track_ids: brief.data.matched_tracks,
+      });
+      router.push(`/room/${room.code}`);
+    } catch {
+      // noop
+    } finally {
+      setCreating(false);
+    }
+  }
 
   if (brief.isLoading || !brief.data) {
     return (
@@ -91,6 +112,27 @@ export default function BriefingDetail() {
             label="Exclusivity"
             value={b.exclusivity}
           />
+        </View>
+
+        <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xxl }}>
+          <TouchableOpacity
+            testID="create-deal-room"
+            onPress={createRoom}
+            disabled={creating}
+            activeOpacity={0.88}
+            style={[styles.dealBtn, { backgroundColor: colors.brandPrimary }]}
+          >
+            {creating ? (
+              <ActivityIndicator color={colors.onBrandPrimary} />
+            ) : (
+              <>
+                <Users2 color={colors.onBrandPrimary} size={18} strokeWidth={2.2} />
+                <Text style={[styles.dealTxt, { color: colors.onBrandPrimary }]}>
+                  Create shareable Deal Room
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
 
         <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xxl }}>
@@ -244,4 +286,14 @@ const styles = StyleSheet.create({
   trackArtist: { fontSize: 12, marginTop: 2 },
   trackMoodRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
   trackMood: { fontSize: 10, fontWeight: "600" },
+
+  dealBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 999,
+  },
+  dealTxt: { fontSize: 14, fontWeight: "800", letterSpacing: 0.3 },
 });

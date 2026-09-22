@@ -108,10 +108,36 @@ export type BrandCategory = {
 
 export type BrandDetail = BrandCategory & { tracks: Track[] };
 
+export type PitchEmail = {
+  subject: string;
+  body: string;
+  source: "llm" | "fallback";
+};
+
+export type DealRoomTrack = {
+  track_id: string;
+  quote_low: number;
+  quote_mid: number;
+  quote_high: number;
+  votes_up: number;
+  votes_down: number;
+};
+
+export type DealRoom = {
+  code: string;
+  briefing_id: string;
+  briefing: Briefing;
+  tracks: Track[];
+  quotes: DealRoomTrack[];
+  created_at: string;
+};
+
 export const api = {
   dashboard: () => req<Dashboard>("/dashboard"),
   tracks: (brand?: string) =>
     req<Track[]>(`/tracks${brand ? `?brand=${brand}` : ""}`),
+  tracksMulti: (brands: string[], mode: "all" | "any" = "all") =>
+    req<Track[]>(`/tracks?brands=${brands.join(",")}&mode=${mode}`),
   track: (id: string) => req<Track>(`/tracks/${id}`),
   trends: () => req<Track[]>("/trends"),
   briefings: () => req<Briefing[]>("/briefings"),
@@ -133,5 +159,26 @@ export const api = {
     req<LicenseQuote>("/license/quote", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  pitchEmail: (payload: {
+    track_id: string;
+    agency: string;
+    campaign: string;
+    contact_first_name?: string;
+  }) =>
+    req<PitchEmail>("/pitch-email", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  createDealRoom: (payload: { briefing_id: string; track_ids: string[] }) =>
+    req<DealRoom>("/deal-rooms", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  dealRoom: (code: string) => req<DealRoom>(`/deal-rooms/${code}`),
+  voteDealRoom: (code: string, track_id: string, vote: "up" | "down") =>
+    req<DealRoom>(`/deal-rooms/${code}/vote`, {
+      method: "POST",
+      body: JSON.stringify({ track_id, vote }),
     }),
 };

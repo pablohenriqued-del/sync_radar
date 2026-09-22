@@ -318,7 +318,7 @@ export default function TrackDetail() {
         </View>
       </ScrollView>
 
-      {/* Sticky footer CTA */}
+      {/* Sticky footer CTAs */}
       <View
         style={[
           styles.footer,
@@ -329,6 +329,14 @@ export default function TrackDetail() {
           },
         ]}
       >
+        <TouchableOpacity
+          testID="open-pitch"
+          onPress={() => router.push(`/pitch/${t.id}`)}
+          activeOpacity={0.85}
+          style={[styles.pitchBtn, { borderColor: colors.border, backgroundColor: colors.surfaceSecondary }]}
+        >
+          <Text style={[styles.pitchTxt, { color: colors.onSurface }]}>✉︎ Pitch</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           testID="open-calculator"
           onPress={() => router.push(`/calculator/${t.id}?cut=${cut}`)}
@@ -533,8 +541,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: spacing.sm,
   },
+  pitchBtn: {
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  pitchTxt: { fontSize: 13, fontWeight: "700", letterSpacing: 0.3 },
   ctaBtn: {
+    flex: 1,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
