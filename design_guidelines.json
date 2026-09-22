@@ -1,0 +1,176 @@
+{
+  "app_name": "Sync Radar",
+  "personality": "6 Glass / Luxe DARK with utility precision",
+  "personality_one_liner": "A cinematic, precision-driven professional cockpit that feels like a high-end recording studio.",
+  "color": {
+    "surface": "#030303",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#121212",
+    "onSurfaceSecondary": "#F5F5F5",
+    "surfaceTertiary": "#1C1C1E",
+    "onSurfaceTertiary": "#EBEBF5",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#000000",
+    "brand": "#D91627",
+    "brandPrimary": "#D91627",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#8B0000",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "rgba(217, 22, 39, 0.15)",
+    "onBrandTertiary": "#FF4555",
+    "success": "#32D74B",
+    "onSuccess": "#000000",
+    "warning": "#FFD60A",
+    "onWarning": "#000000",
+    "error": "#FF453A",
+    "onError": "#FFFFFF",
+    "info": "#0A84FF",
+    "onInfo": "#FFFFFF",
+    "border": "#2C2C2E",
+    "borderStrong": "#3A3A3C",
+    "divider": "#2C2C2E",
+    "muted": "#8E8E93"
+  },
+  "typography": {
+    "displayFontFamily": "Fraunces",
+    "textFontFamily": "Geist",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Use generous spacing for cinematic feel, but tight precise margins for utility metadata.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use frosted glass overlays on top of the deep dark backgrounds for elevated surfaces (headers, bottom tabs, FABs, sticky quote footers).",
+      "Pair blur with translucent tinted base (\u226575% opacity) in dark mode to ensure readability.",
+      "Use glassmorphism for AI response cards floating over the abstract red hero imagery."
+    ],
+    "dont's": [
+      "Do not apply glassmorphism to dense metadata rows or input fields.",
+      "Do not use transparent glass over high-contrast white text (always ensure the underlying tint is dark enough)."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "haptics": {
+    "events": {
+      "tab_press": "light",
+      "primary_button_press": "medium",
+      "waveform_scrub": "selection",
+      "license_calculator_change": "light",
+      "ai_search_submit": "heavy"
+    }
+  },
+  "screens": [
+    {
+      "name": "Home / Radar",
+      "purpose": "A dashboard showing trending tracks, hot client briefings, and key performance metrics.",
+      "states": {
+        "loading": "Centered sleek spinner",
+        "empty": "Glass empty state card over red abstract background",
+        "error": "Error message with retry button"
+      },
+      "layout": "Hero section with an abstract glowing red radar background covered by a gradient scrim. Top displays large KPI metrics (e.g., Total Deals) in Fraunces font. Below, horizontal scrollable cards for 'Trending on TikTok' and a vertical list for 'Hot Briefings'. Sticky bottom glass tab bar."
+    },
+    {
+      "name": "Vibe Search",
+      "purpose": "AI-powered natural language search for tracks based on creative briefings.",
+      "states": {
+        "loading": "Pulsing glowing logo",
+        "empty": "Cinematic text prompt inviting the user to describe the scene.",
+        "error": "Error message with retry"
+      },
+      "layout": "Full screen cinematic experience. Large text area where the user types 'Nost\u00e1lgico, anos 80...'. Once submitted, results appear as glass cards overlaid on the dark background. Each track card features AI justification chips (brandTertiary) explaining the match."
+    },
+    {
+      "name": "Track Detail",
+      "purpose": "Audio preview with waveform, auto-cut options, and rights clearance info.",
+      "states": {
+        "loading": "Skeleton of waveform and metadata",
+        "empty": "No audio available",
+        "error": "Failed to load audio"
+      },
+      "layout": "Top half features the track artwork with a vertical gradient-to-surface scrim. Center focus is the interactive waveform visualizer with large Play button. Below are three prominent pill buttons for Auto-cut (15s, 30s, 60s). Bottom section is a dense utility grid displaying rights, composers, and clearance status."
+    },
+    {
+      "name": "License Calculator",
+      "purpose": "Interactive pricing calculator for track licensing.",
+      "states": {
+        "loading": "Calculating...",
+        "empty": "Select parameters to begin",
+        "error": "Pricing error"
+      },
+      "layout": "A form-like screen composed of sleek dropdowns and segmented controls for Territory, Media, and Duration. Real-time calculated price dynamically updates in large Fraunces typography. A fixed glassmorphism footer contains the 'Generate Quote / Finalize Deal' primary CTA."
+    },
+    {
+      "name": "Briefings Feed",
+      "purpose": "A pipeline feed of active deals and client requests.",
+      "states": {
+        "loading": "Skeleton list",
+        "empty": "No active briefings",
+        "error": "Error loading deals"
+      },
+      "layout": "A clean, functional list of active negotiations. Each row (surfaceSecondary) contains the client name, status chip (using success/warning colors), and budget. Layout emphasizes quick scanning with tight margins and clear typographic hierarchy."
+    }
+  ],
+  "images": {
+    "hero_radar_bg": {
+      "url": "https://images.pexels.com/photos/14212135/pexels-photo-14212135.jpeg",
+      "dark": "https://images.pexels.com/photos/14212135/pexels-photo-14212135.jpeg",
+      "alt": "Abstract dynamic red light streak on black backdrop"
+    },
+    "studio_desk_bg": {
+      "url": "https://images.pexels.com/photos/39332198/pexels-photo-39332198.jpeg",
+      "dark": "https://images.pexels.com/photos/39332198/pexels-photo-39332198.jpeg",
+      "alt": "Modern colorful audio mixing console in dark studio"
+    },
+    "concert_mood_bg": {
+      "url": "https://images.pexels.com/photos/1763067/pexels-photo-1763067.jpeg",
+      "dark": "https://images.pexels.com/photos/1763067/pexels-photo-1763067.jpeg",
+      "alt": "High energy live music concert crowd with dark dramatic lighting"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the '6 Glass / Luxe DARK' personality with utility elements from '7 Dark-First Utility'. The app must feel like a premium Sony B2B command center.",
+    "Use 'Fraunces' ONLY for large display elements (KPIs, large quotes, the AI Vibe Search prompt). Use 'Geist' for everything else (metadata, buttons, forms).",
+    "All image backgrounds (like hero_radar_bg or concert_mood_bg) MUST use a top-to-bottom gradient scrim fading from transparent to 'surface' (opacity \u2265 75% at bottom) to guarantee text readability.",
+    "BANNED: Any hue of blue, indigo, purple, or generic material shadows. Stick purely to the dark/monochrome palette with Signal Red (#D91627) as the primary accent.",
+    "Ensure 'License Calculator' uses a sticky glassmorphism footer that pins the primary CTA and total price at the bottom of the screen.",
+    "For the 'Track Detail' screen, represent the waveform clearly and give the 15s/30s/60s auto-cut options prominence using 'brandTertiary' background chips.",
+    "Apply haptics deliberately on user actions as specified in the guidelines JSON.",
+    "Ensure safe-area rules are respected. Glassmorphism must only apply on top of appropriate layers and include a translucent dark base for low-end device fallbacks."
+  ]
+}
