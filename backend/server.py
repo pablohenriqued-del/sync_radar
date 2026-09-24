@@ -34,8 +34,8 @@ from docs import (
     DOC_SLUGS,
     BRANDS,
     list_docs,
-    list_brands,
-    get_brand,
+    list_brands as _list_builtin_brands,
+    get_brand as _get_builtin_brand,
     build_live_ctx,
     render_doc_html,
     render_doc_pdf,
@@ -782,9 +782,121 @@ async def api_docs():
     return list_docs()
 
 
+# ---------------------------------------------------------------------------
+# Brand Studio — custom brand skins persisted in Mongo
+# ---------------------------------------------------------------------------
+BRAND_COVER_LIBRARY = [
+    {"id": "midnight-city", "label": "Midnight City",
+     "url": "https://images.pexels.com/photos/378570/pexels-photo-378570.jpeg"},
+    {"id": "neon-studio", "label": "Neon Studio",
+     "url": "https://images.pexels.com/photos/1105666/pexels-photo-1105666.jpeg"},
+    {"id": "gold-hour", "label": "Gold Hour",
+     "url": "https://images.pexels.com/photos/1763067/pexels-photo-1763067.jpeg"},
+    {"id": "abstract-red", "label": "Abstract Red",
+     "url": "https://images.pexels.com/photos/14212135/pexels-photo-14212135.jpeg"},
+    {"id": "deep-space", "label": "Deep Space",
+     "url": "https://images.pexels.com/photos/1032658/pexels-photo-1032658.jpeg"},
+    {"id": "sunset-desert", "label": "Sunset Desert",
+     "url": "https://images.pexels.com/photos/1287145/pexels-photo-1287145.jpeg"},
+    {"id": "moody-forest", "label": "Moody Forest",
+     "url": "https://images.pexels.com/photos/1671324/pexels-photo-1671324.jpeg"},
+    {"id": "chrome-wave", "label": "Chrome Wave",
+     "url": "https://images.pexels.com/photos/3721941/pexels-photo-3721941.jpeg"},
+]
+
+
+def _hex_to_rgba(hex_color: str, alpha: float = 0.18) -> str:
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha})"
+
+
+def _slugify(name: str) -> str:
+    s = re.sub(r"[^a-zA-Z0-9]+", "-", name.strip().lower()).strip("-")
+    return s[:24] or "custom"
+
+
+class CustomBrandRequest(BaseModel):
+    label: str = Field(..., min_length=1, max_length=40)
+    accent: str = Field(..., pattern=r"^#[0-9A-Fa-f]{6}$")
+    tagline: str = Field("sync licensing intelligence", max_length=80)
+    hero_image: Optional[str] = None
+    surface: str = "#050505"
+
+
+def _brand_doc_to_dict(doc: dict) -> dict:
+    return {
+        "id": doc["id"],
+        "label": doc["label"],
+        "tagline": doc.get("tagline") or "sync licensing intelligence",
+        "accent": doc["accent"],
+        "accent_soft": doc.get("accent_soft") or _hex_to_rgba(doc["accent"]),
+        "surface": doc.get("surface") or "#050505",
+        "hero_image": doc.get("hero_image") or BRAND_COVER_LIBRARY[0]["url"],
+        "custom": True,
+    }
+
+
+async def _custom_brands() -> List[dict]:
+    docs = await db.custom_brands.find({}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return [_brand_doc_to_dict(d) for d in docs]
+
+
+async def _resolve_brand(brand_id: Optional[str]) -> dict:
+    if not brand_id:
+        return _get_builtin_brand(None)
+    bid = brand_id.lower()
+    if bid in BRANDS:
+        return _get_builtin_brand(bid)
+    doc = await db.custom_brands.find_one({"id": bid}, {"_id": 0})
+    if doc:
+        return _brand_doc_to_dict(doc)
+    return _get_builtin_brand(None)
+
+
 @api_router.get("/branding")
 async def api_branding():
-    return list_brands()
+    builtin = _list_builtin_brands()
+    custom = await _custom_brands()
+    return builtin + custom
+
+
+@api_router.get("/branding/covers")
+async def api_covers():
+    return BRAND_COVER_LIBRARY
+
+
+@api_router.post("/branding/custom")
+async def api_create_custom_brand(req: CustomBrandRequest):
+    base_slug = _slugify(req.label)
+    slug = base_slug
+    n = 2
+    while (
+        slug in BRANDS
+        or await db.custom_brands.find_one({"id": slug}, {"_id": 1})
+    ):
+        slug = f"{base_slug}-{n}"
+        n += 1
+    doc = {
+        "id": slug,
+        "label": req.label.strip(),
+        "tagline": req.tagline.strip() or "sync licensing intelligence",
+        "accent": req.accent.upper(),
+        "accent_soft": _hex_to_rgba(req.accent, 0.18),
+        "surface": req.surface,
+        "hero_image": req.hero_image or BRAND_COVER_LIBRARY[0]["url"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.custom_brands.insert_one(doc)
+    return _brand_doc_to_dict(doc)
+
+
+@api_router.delete("/branding/custom/{brand_id}")
+async def api_delete_custom_brand(brand_id: str):
+    result = await db.custom_brands.delete_one({"id": brand_id.lower()})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Custom brand not found")
+    return {"ok": True, "id": brand_id.lower()}
 
 
 async def _live_ctx(slug: str):
@@ -798,7 +910,8 @@ async def doc_pdf(slug: str, brand: str = "sony"):
     if slug not in DOC_SLUGS:
         raise HTTPException(status_code=404, detail="Doc not found")
     ctx = await _live_ctx(slug)
-    pdf = render_doc_pdf(slug, brand=get_brand(brand), live_ctx=ctx)
+    brand_dict = await _resolve_brand(brand)
+    pdf = render_doc_pdf(slug, brand=brand_dict, live_ctx=ctx)
     return Response(
         content=pdf,
         media_type="application/pdf",
@@ -811,7 +924,8 @@ async def doc_pptx(slug: str, brand: str = "sony"):
     if slug not in DOC_SLUGS:
         raise HTTPException(status_code=404, detail="Doc not found")
     ctx = await _live_ctx(slug)
-    pptx = render_doc_pptx(slug, brand=get_brand(brand), live_ctx=ctx)
+    brand_dict = await _resolve_brand(brand)
+    pptx = render_doc_pptx(slug, brand=brand_dict, live_ctx=ctx)
     return Response(
         content=pptx,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -826,7 +940,8 @@ async def doc_html(slug: str, brand: str = "sony"):
     if slug not in DOC_SLUGS:
         raise HTTPException(status_code=404, detail="Doc not found")
     ctx = await _live_ctx(slug)
-    return HTMLResponse(render_doc_html(slug, brand=get_brand(brand), live_ctx=ctx))
+    brand_dict = await _resolve_brand(brand)
+    return HTMLResponse(render_doc_html(slug, brand=brand_dict, live_ctx=ctx))
 
 
 # ---------------------------------------------------------------------------

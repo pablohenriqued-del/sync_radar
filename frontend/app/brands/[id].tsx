@@ -155,7 +155,7 @@ export default function BrandDetail() {
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.combineRow}
-            style={{ maxHeight: 56, flexGrow: 0 }}
+            style={{ height: 56, flexGrow: 0, flexShrink: 0 }}
           >
             {otherBrands.map((ob) => {
               const active = combineWith.includes(ob.id);

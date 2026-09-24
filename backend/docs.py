@@ -25,6 +25,18 @@ DOC_SLUGS = {
         "subtitle": "Business plan, ROI, payback e projeções financeiras",
         "kind": "business",
     },
+    "mercado": {
+        "file": DOCS_DIR / "spec_market.md",
+        "title": "Market Opportunity",
+        "subtitle": "Onde atacar com Sync Radar além da música — verticais, TAM e go-to-market",
+        "kind": "market",
+    },
+    "precos": {
+        "file": DOCS_DIR / "spec_pricing.md",
+        "title": "Pricing & Plans",
+        "subtitle": "Três planos, add-ons, unit economics e cenário de ROI",
+        "kind": "pricing",
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -366,7 +378,13 @@ def render_doc_html(
         )
         kv_html = f'<div class="kv">{cells}</div>'
 
-    doc_kind = "Technical Spec" if meta["kind"] == "tech" else "Commercial Spec"
+    doc_kind_map = {
+        "tech": "Technical Spec",
+        "business": "Commercial Spec",
+        "market": "Market Opportunity",
+        "pricing": "Pricing & Plans",
+    }
+    doc_kind = doc_kind_map.get(meta["kind"], "Business Case")
 
     css = _build_css(brand)
 
@@ -481,7 +499,13 @@ def _hero_cover_slide(prs, meta: Dict, brand: Dict):
     rule = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(2.4), Inches(0.5), Inches(0.05))
     rule.fill.solid(); rule.fill.fore_color.rgb = accent; rule.line.fill.background()
 
-    doc_kind = "TECHNICAL SPEC" if meta["kind"] == "tech" else "COMMERCIAL SPEC"
+    doc_kind_map = {
+        "tech": "TECHNICAL SPEC",
+        "business": "COMMERCIAL SPEC",
+        "market": "MARKET OPPORTUNITY",
+        "pricing": "PRICING & PLANS",
+    }
+    doc_kind = doc_kind_map.get(meta["kind"], "BUSINESS CASE")
     _add_text(slide, 0.75, 2.55, 12, 0.35, doc_kind, size=12, color=accent, bold=True)
 
     _add_text(slide, 0.75, 3.0, 12.5, 2.4, meta["title"], size=68, color=_hex_to_rgb("#FFFFFF"),

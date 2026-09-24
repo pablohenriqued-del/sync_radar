@@ -9,7 +9,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { ChevronLeft, ArrowRight, FileText, TrendingUp } from "lucide-react-native";
+import { ChevronLeft, ArrowRight, FileText, TrendingUp, Globe2, Tags, Palette } from "lucide-react-native";
 
 import { useTheme, spacing, radius } from "@/src/theme";
 
@@ -19,8 +19,7 @@ type DocItem = {
   slug: string;
   title: string;
   subtitle: string;
-  kind: "tech" | "business";
-  accent: string;
+  kind: "tech" | "business" | "market" | "pricing";
   available: boolean;
   html_url: string;
   pdf_url: string;
@@ -62,6 +61,34 @@ export default function DocsIndex() {
           Specs técnica e comercial do Sync Radar — leia no app ou baixe em PDF/PPTX.
         </Text>
 
+        <TouchableOpacity
+          testID="brand-studio-cta"
+          onPress={() => router.push("/brand-studio")}
+          activeOpacity={0.88}
+          style={[
+            styles.studioCta,
+            {
+              backgroundColor: colors.brandTertiary,
+              borderColor: colors.brandPrimary,
+            },
+          ]}
+        >
+          <View
+            style={[styles.studioIcon, { backgroundColor: colors.brandPrimary }]}
+          >
+            <Palette color="#FFFFFF" size={16} strokeWidth={2.2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.studioTitle, { color: colors.onSurface }]}>
+              Brand Studio
+            </Text>
+            <Text style={[styles.studioSub, { color: colors.onSurfaceTertiary }]}>
+              Crie sua skin custom · aplica em todo doc
+            </Text>
+          </View>
+          <ArrowRight color={colors.brandPrimary} size={18} strokeWidth={2} />
+        </TouchableOpacity>
+
         <View style={{ marginTop: spacing.xxl, gap: spacing.md }}>
           {docs.isLoading && <ActivityIndicator color={colors.brandPrimary} />}
           {docs.data?.map((d) => (
@@ -79,15 +106,23 @@ export default function DocsIndex() {
                 <View style={[styles.iconChip, { backgroundColor: colors.brandTertiary }]}>
                   {d.kind === "tech" ? (
                     <FileText color={colors.brandPrimary} size={20} strokeWidth={2} />
-                  ) : (
+                  ) : d.kind === "business" ? (
                     <TrendingUp color={colors.brandPrimary} size={20} strokeWidth={2} />
+                  ) : d.kind === "market" ? (
+                    <Globe2 color={colors.brandPrimary} size={20} strokeWidth={2} />
+                  ) : (
+                    <Tags color={colors.brandPrimary} size={20} strokeWidth={2} />
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text
-                    style={[styles.kind, { color: colors.muted }]}
-                  >
-                    {d.kind === "tech" ? "TECHNICAL SPEC" : "COMMERCIAL SPEC"}
+                  <Text style={[styles.kind, { color: colors.muted }]}>
+                    {d.kind === "tech"
+                      ? "TECHNICAL SPEC"
+                      : d.kind === "business"
+                      ? "COMMERCIAL SPEC"
+                      : d.kind === "market"
+                      ? "MARKET OPPORTUNITY"
+                      : "PRICING & PLANS"}
                   </Text>
                   <Text style={[styles.docTitle, { color: colors.onSurface }]}>
                     {d.title}
@@ -176,4 +211,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   fmtTxt: { fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
+
+  studioCta: {
+    marginTop: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  studioIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  studioTitle: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+  studioSub: { fontSize: 12, marginTop: 2, letterSpacing: 0.1 },
 });

@@ -279,12 +279,11 @@ const styles = StyleSheet.create({
   kpiValue: { fontSize: 26, fontWeight: "700", letterSpacing: -0.6, marginTop: spacing.sm },
   kpiLabel: { fontSize: 10, fontWeight: "800", letterSpacing: 1.4, marginTop: 2 },
 
-  chipsScroll: { marginTop: spacing.xl, maxHeight: 56, flexGrow: 0 },
+  chipsScroll: { marginTop: spacing.xl, height: 56, flexGrow: 0, flexShrink: 0 },
   chipsRow: {
     paddingHorizontal: spacing.lg,
     gap: 8,
     alignItems: "center",
-    height: 56,
   },
   chip: {
     flexShrink: 0,

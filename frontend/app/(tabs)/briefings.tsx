@@ -183,12 +183,11 @@ const styles = StyleSheet.create({
   title: { fontSize: 32, fontWeight: "700", letterSpacing: -0.8 },
   sub: { fontSize: 13, marginTop: 4, lineHeight: 18 },
 
-  chipsScroll: { marginTop: spacing.lg, maxHeight: 56, flexGrow: 0 },
+  chipsScroll: { marginTop: spacing.lg, height: 56, flexGrow: 0, flexShrink: 0 },
   chipsRow: {
     paddingHorizontal: spacing.lg,
     gap: 8,
     alignItems: "center",
-    height: 56,
   },
   chip: {
     flexShrink: 0,

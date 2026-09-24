@@ -14,7 +14,8 @@ It matches creative briefings from ad agencies, film studios, brands and games t
 7. **Deal Rooms** — create shareable link with shortlisted tracks + quotes; agency votes up/down; audit trail in Mongo.
 8. **Briefings Feed** — deal pipeline with status filters.
 9. **Trends Radar** — full ranked list of trending catalog.
-10. **In-app Business Case Docs** — technical spec + commercial spec rendered as beautiful in-app HTML, downloadable as PDF (WeasyPrint) or PPTX (python-pptx).
+10. **In-app Business Case Docs** — 4 docs (Technical, Commercial, Market Opportunity, Pricing & Plans) rendered as in-app HTML, downloadable as PDF (WeasyPrint) or PPTX (python-pptx).
+11. **Brand Studio** — user creates custom brand skin (name + hex color + cover image); persists in Mongo and instantly re-brands every generated doc (HTML/PDF/PPTX).
 
 ## Design
 - **6 Glass / Luxe DARK** personality with Sony Signal Red `#D91627` accent.

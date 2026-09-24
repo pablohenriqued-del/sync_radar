@@ -18,6 +18,7 @@ import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { GlassCard } from "@/src/components/GlassCard";
 import { StatusPill } from "@/src/components/StatusPill";
+import { SonyMusicLogo } from "@/src/components/SonyMusicLogo";
 
 function formatUSD(n: number) {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
@@ -59,14 +60,18 @@ export default function RadarHome() {
             locations={[0, 0.55, 1]}
             style={StyleSheet.absoluteFill}
           />
+          <View
+            style={[styles.sonyLogoWrap, { top: insets.top + spacing.md }]}
+            pointerEvents="none"
+          >
+            <SonyMusicLogo size={44} color={colors.brandPrimary} compact />
+          </View>
           <View style={styles.heroInner}>
             <View style={styles.brandRow}>
               <View style={[styles.brandDot, { backgroundColor: colors.brandPrimary }]} />
               <Text style={[styles.brandText, { color: colors.muted }]}>
                 SYNC RADAR
               </Text>
-              <View style={styles.sonyDivider} />
-              <Text style={styles.sonyMark}>SONY</Text>
             </View>
             <Text style={[styles.heroTitle, { color: colors.onSurface }]}>
               Every catalog{"\n"}moment,{" "}
@@ -362,6 +367,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 2,
+  },
+  sonyLogoWrap: {
+    position: "absolute",
+    right: spacing.lg,
+    alignItems: "center",
+    zIndex: 5,
   },
   sonyDivider: {
     width: 1,

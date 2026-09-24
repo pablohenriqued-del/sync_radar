@@ -249,4 +249,35 @@ export const api = {
   dealRoomAnalytics: (code: string) =>
     req<DealRoomAnalytics>(`/deal-rooms/${code}/analytics`),
   clearance: () => req<ClearanceOverview>("/clearance"),
+  branding: () => req<BrandSkin[]>("/branding"),
+  covers: () => req<CoverImage[]>("/branding/covers"),
+  createCustomBrand: (payload: {
+    label: string;
+    accent: string;
+    tagline?: string;
+    hero_image?: string;
+  }) =>
+    req<BrandSkin>("/branding/custom", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteCustomBrand: (id: string) =>
+    req<{ ok: boolean }>(`/branding/custom/${id}`, { method: "DELETE" }),
+};
+
+export type BrandSkin = {
+  id: string;
+  label: string;
+  tagline: string;
+  accent: string;
+  accent_soft: string;
+  surface: string;
+  hero_image: string;
+  custom?: boolean;
+};
+
+export type CoverImage = {
+  id: string;
+  label: string;
+  url: string;
 };

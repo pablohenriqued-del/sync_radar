@@ -9,29 +9,25 @@ import {
   ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { WebView } from "react-native-webview";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import * as Haptics from "expo-haptics";
-import { ChevronLeft, Download, FileDown, Palette } from "lucide-react-native";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft, Download, FileDown, Palette, Plus } from "lucide-react-native";
 
 import { useTheme, spacing, radius } from "@/src/theme";
+import { api, BrandSkin } from "@/src/api";
 
 const BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL as string;
 
-type Brand = {
-  id: string;
-  label: string;
-  tagline: string;
-  accent: string;
-  accent_soft: string;
-  surface: string;
-  hero_image: string;
-};
+type Brand = BrandSkin;
 
 const TITLES: Record<string, string> = {
   tecnica: "Especificação Técnica",
   comercial: "Especificação Comercial",
+  mercado: "Market Opportunity",
+  precos: "Pricing & Plans",
 };
 
 export default function DocViewer() {
@@ -40,15 +36,16 @@ export default function DocViewer() {
   const { colors } = useTheme();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [brands, setBrands] = useState<Brand[]>([]);
   const [brandId, setBrandId] = useState<string>("sony");
 
-  useEffect(() => {
-    fetch(`${BASE_URL}/api/branding`)
-      .then((r) => r.json())
-      .then((data: Brand[]) => setBrands(data))
-      .catch(() => {});
-  }, []);
+  const brandsQuery = useQuery({ queryKey: ["branding"], queryFn: api.branding });
+  const brands: Brand[] = brandsQuery.data ?? [];
+
+  useFocusEffect(
+    useCallback(() => {
+      brandsQuery.refetch();
+    }, [brandsQuery]),
+  );
 
   const htmlUrl = useMemo(
     () => `${BASE_URL}/api/docs/${slug}?brand=${brandId}`,
@@ -101,7 +98,7 @@ export default function DocViewer() {
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.brandRow}
-          style={{ maxHeight: 56, flexGrow: 0 }}
+          style={{ height: 56, flexGrow: 0, flexShrink: 0 }}
         >
           {brands.map((b) => {
             const active = b.id === brandId;
@@ -136,6 +133,31 @@ export default function DocViewer() {
               </TouchableOpacity>
             );
           })}
+          <TouchableOpacity
+            testID="brand-add"
+            onPress={() => {
+              if (Platform.OS !== "web") Haptics.selectionAsync();
+              router.push("/brand-studio");
+            }}
+            activeOpacity={0.85}
+            style={[
+              styles.brandAddChip,
+              {
+                backgroundColor: colors.surfaceSecondary,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Plus color={colors.onSurfaceTertiary} size={14} strokeWidth={2.2} />
+            <Text
+              style={[
+                styles.brandChipTxt,
+                { color: colors.onSurfaceTertiary },
+              ]}
+            >
+              Custom
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </View>
 
@@ -272,6 +294,17 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   brandChipTxt: { fontSize: 12, fontWeight: "700", letterSpacing: 0.3 },
+  brandAddChip: {
+    flexShrink: 0,
+    height: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: "dashed",
+  },
 
   loading: {
     ...StyleSheet.absoluteFillObject,
