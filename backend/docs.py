@@ -316,12 +316,13 @@ hr { border: none; height: 1px; background: var(--border); margin: 48px 0; }
 
 
 def _build_css(brand: Dict) -> str:
+    from charts import CHART_CSS
     return (
         _CSS_TEMPLATE.replace("__SURFACE__", brand["surface"])
         .replace("__ACCENT__", brand["accent"])
         .replace("__ACCENT_SOFT__", brand["accent_soft"])
         .replace("__HERO__", brand["hero_image"])
-    )
+    ) + CHART_CSS
 
 
 def _extract_title_and_body(md_text: str) -> tuple[str, str, str]:
@@ -370,6 +371,8 @@ def render_doc_html(
             kv_pairs.append((m.group(1).strip(), m.group(2).strip()))
 
     body_html = md.markdown(body, extensions=["tables", "fenced_code", "toc"])
+    from charts import chartify_html
+    body_html = chartify_html(body_html, brand)
 
     kv_html = ""
     if kv_pairs:

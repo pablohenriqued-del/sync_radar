@@ -16,6 +16,7 @@ It matches creative briefings from ad agencies, film studios, brands and games t
 9. **Trends Radar** — full ranked list of trending catalog.
 10. **In-app Business Case Docs** — 4 docs (Technical, Commercial, Market Opportunity, Pricing & Plans) rendered as in-app HTML, downloadable as PDF (WeasyPrint) or PPTX (python-pptx).
 11. **Brand Studio** — user creates custom brand skin (name + hex color + cover image); persists in Mongo and instantly re-brands every generated doc (HTML/PDF/PPTX).
+12. **SVG Charts in Docs** — every ROI/OPEX/KPI/pipeline table is auto-detected and rendered as a brand-tinted SVG bar or area chart above the table (renders in-app WebView, WeasyPrint PDF, and printable). 36+ charts across the 4 specs.
 
 ## Design
 - **6 Glass / Luxe DARK** personality with Sony Signal Red `#D91627` accent.
