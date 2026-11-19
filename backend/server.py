@@ -944,6 +944,17 @@ async def doc_html(slug: str, brand: str = "sony"):
     return HTMLResponse(render_doc_html(slug, brand=brand_dict, live_ctx=ctx))
 
 
+@api_router.get("/showcase.mp4")
+async def api_showcase_video():
+    from fastapi.responses import FileResponse
+    path = Path(__file__).parent / "static" / "sync_radar_showcase.mp4"
+    return FileResponse(
+        path,
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'inline; filename="sync_radar_showcase.mp4"'},
+    )
+
+
 # ---------------------------------------------------------------------------
 # App wiring
 # ---------------------------------------------------------------------------

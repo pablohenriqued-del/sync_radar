@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
-import { ArrowUpRight, TrendingUp, Zap, Users, FileText, Shield } from "lucide-react-native";
+import { ArrowUpRight, TrendingUp, Zap, Users, FileText, Shield, Play } from "lucide-react-native";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
@@ -117,6 +117,31 @@ export default function RadarHome() {
           />
         </View>
 
+        {/* Executive Showcase video */}
+        <TouchableOpacity
+          testID="open-showcase"
+          onPress={() => router.push("/showcase")}
+          activeOpacity={0.88}
+          style={[
+            styles.showcaseRow,
+            { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+          ]}
+        >
+          <View style={styles.showcaseIcon}>
+            <Play color={colors.brandPrimary} size={14} strokeWidth={2.4} fill={colors.brandPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.showcaseEyebrow}>EXECUTIVE SHOWCASE · 2 MIN</Text>
+            <Text style={styles.showcaseTitle}>
+              Veja o Sync Radar em um vídeo
+            </Text>
+            <Text style={styles.showcaseSub}>
+              20 cenas narradas · todas as features
+            </Text>
+          </View>
+          <ArrowUpRight color="#FFFFFF" size={20} strokeWidth={2.4} />
+        </TouchableOpacity>
+
         {/* Business case entry point */}
         <TouchableOpacity
           testID="open-docs"
@@ -124,7 +149,7 @@ export default function RadarHome() {
           activeOpacity={0.88}
           style={[
             styles.docsRow,
-            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, marginTop: spacing.md },
           ]}
         >
           <View style={[styles.docsIcon, { backgroundColor: colors.brandTertiary }]}>
@@ -551,4 +576,42 @@ const styles = StyleSheet.create({
   docsEyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
   docsTitle: { fontSize: 16, fontWeight: "700", letterSpacing: -0.3, marginTop: 4 },
   docsSub: { fontSize: 12, marginTop: 2 },
+
+  showcaseRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.xl,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
+  showcaseIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.95)",
+  },
+  showcaseEyebrow: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 2,
+  },
+  showcaseTitle: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    marginTop: 4,
+  },
+  showcaseSub: {
+    color: "rgba(255,255,255,0.88)",
+    fontSize: 12,
+    marginTop: 2,
+    letterSpacing: 0.1,
+  },
 });
