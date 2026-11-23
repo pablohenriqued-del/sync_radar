@@ -955,6 +955,20 @@ async def api_showcase_video():
     )
 
 
+@api_router.get("/showcase.pptx")
+async def api_showcase_pptx():
+    from fastapi.responses import FileResponse
+    path = Path(__file__).parent / "static" / "sync_radar_showcase.pptx"
+    return FileResponse(
+        path,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={
+            "Content-Disposition": 'attachment; filename="sync-radar-showcase.pptx"',
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
 # ---------------------------------------------------------------------------
 # App wiring
 # ---------------------------------------------------------------------------

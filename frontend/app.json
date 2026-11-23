@@ -39,7 +39,8 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-status-bar",
-      "expo-video"
+      "expo-video",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

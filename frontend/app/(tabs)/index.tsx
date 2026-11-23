@@ -136,7 +136,7 @@ export default function RadarHome() {
               Veja o Sync Radar em um vídeo
             </Text>
             <Text style={styles.showcaseSub}>
-              20 cenas narradas · todas as features
+              20 cenas narradas · baixar deck em PPTX
             </Text>
           </View>
           <ArrowUpRight color="#FFFFFF" size={20} strokeWidth={2.4} />

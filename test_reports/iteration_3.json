@@ -1,0 +1,33 @@
+{
+  "summary": "Tested the PPTX export: GET /api/showcase.pptx and the download-pptx button on /showcase. Backend: 8 of 8 pytest checks pass. The endpoint returns 200, the correct PPTX MIME type and Content-Disposition attachment with filename=\"sync-radar-showcase.pptx\". The body is 2,996,066 bytes and starts with the PK zip signature. It opens in python-pptx with 20 slides of Portuguese text. Frontend (375x667): the red button (rgb(217,22,39)) renders between the video (bottom y=515) and the play controls (y=601). Title and subcopy match the spec. Clicking it starts a browser download named sync-radar-showcase.pptx, 2,996,066 bytes, PK signature. No console errors. No deprecated packages found (uses expo-video, expo-file-system/legacy, expo-sharing).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "HEAD /api/showcase.pptx", "issue": "Returns 405 (only GET is registered). Harmless for the app, but some download managers and link previewers send HEAD first."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/showcase (out of scope, observation only)", "issues": ["The 'Carregando showcase…' loader was still showing over the video after load and the play button said 'Play', so autoplay may be blocked on web (unmuted autoplay policy) or the status never reached readyToPlay."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_showcase_pptx.py", "/app/test_reports/pytest/pytest_showcase_pptx.xml"],
+  "action_items": [
+    "Optional: also register HEAD for /api/showcase.pptx (e.g. @api_router.api_route(..., methods=['GET','HEAD'])).",
+    "Optional: in showcase.tsx:48, setLoading is called during render. Move it into a useEffect on status. Also consider hiding the loader once isPlaying is true or on web."
+  ],
+  "critical_code_review_comments": [
+    "showcase.tsx:48 calls setState during render (anti-pattern, can cause extra renders/warnings).",
+    "The native download path (FileSystem.downloadAsync + expo-sharing) was not checked on a device. Web preview only."
+  ],
+  "updated_files": ["/app/backend/tests/test_showcase_pptx.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "PPTX export works end to end on web. Regression test: backend/tests/test_showcase_pptx.py (needs EXPO_PUBLIC_BACKEND_URL exported from frontend/.env). Native share-sheet flow has not been tested.",
+  "rca_of_issue": ""
+}

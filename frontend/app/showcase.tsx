@@ -6,19 +6,23 @@ import {
   ActivityIndicator,
   Dimensions,
   Platform,
+  Linking,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import * as Haptics from "expo-haptics";
-import { ChevronLeft, Play, Pause, RotateCcw, Film } from "lucide-react-native";
+import * as FileSystem from "expo-file-system/legacy";
+import { ChevronLeft, Play, Pause, RotateCcw, Film, FileDown, Download } from "lucide-react-native";
 
 import { useTheme, spacing, radius } from "@/src/theme";
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const VIDEO_URL = `${BACKEND_URL}/api/showcase.mp4`;
+const PPTX_URL = `${BACKEND_URL}/api/showcase.pptx`;
 
 export default function Showcase() {
   const insets = useSafeAreaInsets();
@@ -41,7 +45,9 @@ export default function Showcase() {
   });
 
   // Flip loading off once ready
-  if (status === "readyToPlay" && loading) setLoading(false);
+  useEffect(() => {
+    if (status === "readyToPlay" && loading) setLoading(false);
+  }, [status, loading]);
 
   const toggle = useCallback(() => {
     if (Platform.OS !== "web") Haptics.selectionAsync();
@@ -54,6 +60,53 @@ export default function Showcase() {
     player.currentTime = 0;
     player.play();
   }, [player]);
+
+  const [downloading, setDownloading] = useState(false);
+  const downloadPptx = useCallback(async () => {
+    if (Platform.OS !== "web") Haptics.selectionAsync();
+    if (Platform.OS === "web") {
+      // Browser: trigger native download via anchor tag
+      try {
+        // @ts-ignore
+        const a = document.createElement("a");
+        a.href = PPTX_URL;
+        a.download = "sync-radar-showcase.pptx";
+        // @ts-ignore
+        document.body.appendChild(a);
+        a.click();
+        // @ts-ignore
+        document.body.removeChild(a);
+      } catch (e) {
+        Linking.openURL(PPTX_URL);
+      }
+      return;
+    }
+    // Native: save to cache and share
+    try {
+      setDownloading(true);
+      const fileUri =
+        (FileSystem as any).cacheDirectory + "sync-radar-showcase.pptx";
+      const dl = await FileSystem.downloadAsync(PPTX_URL, fileUri);
+      setDownloading(false);
+      const Sharing = await import("expo-sharing").catch(() => null as any);
+      if (Sharing && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(dl.uri, {
+          mimeType:
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          dialogTitle: "Sync Radar · Apresentação executiva",
+          UTI: "com.microsoft.powerpoint.pptx",
+        });
+      } else {
+        Alert.alert("Baixado", `Arquivo salvo em:\n${dl.uri}`);
+      }
+    } catch (e: any) {
+      setDownloading(false);
+      Alert.alert(
+        "Erro ao baixar",
+        e?.message ?? "Tente novamente em alguns segundos.",
+      );
+    }
+  }, []);
 
   const { width } = Dimensions.get("window");
   const videoW = width;
@@ -102,6 +155,32 @@ export default function Showcase() {
           </View>
         )}
       </View>
+
+      <TouchableOpacity
+        testID="download-pptx"
+        onPress={downloadPptx}
+        activeOpacity={0.88}
+        disabled={downloading}
+        style={[
+          styles.pptxBtn,
+          { backgroundColor: colors.brandPrimary, opacity: downloading ? 0.6 : 1 },
+        ]}
+      >
+        {downloading ? (
+          <ActivityIndicator color="#FFFFFF" size="small" />
+        ) : (
+          <FileDown color="#FFFFFF" size={18} strokeWidth={2.2} />
+        )}
+        <View style={{ flex: 1, marginLeft: 10 }}>
+          <Text style={styles.pptxTitle}>
+            {downloading ? "Baixando…" : "Baixar apresentação (PPTX)"}
+          </Text>
+          <Text style={styles.pptxSub}>
+            20 slides · português · todas as features
+          </Text>
+        </View>
+        <Download color="#FFFFFF" size={18} strokeWidth={2} />
+      </TouchableOpacity>
 
       <View style={[styles.controls, { paddingBottom: insets.bottom + 16 }]}>
         <TouchableOpacity
@@ -208,5 +287,26 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "800",
     letterSpacing: 0.4,
+  },
+  pptxBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: spacing.lg,
+    marginTop: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: 16,
+  },
+  pptxTitle: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: -0.1,
+  },
+  pptxSub: {
+    color: "rgba(255,255,255,0.78)",
+    fontSize: 11,
+    marginTop: 2,
+    letterSpacing: 0.1,
   },
 });
