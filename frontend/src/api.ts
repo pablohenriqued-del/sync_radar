@@ -336,6 +336,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ direction }),
     }),
+  reorderColumn: (status: string, ordered_ids: string[]) =>
+    req<Deal[]>(`/deals/reorder-column`, {
+      method: "POST",
+      body: JSON.stringify({ status, ordered_ids }),
+    }),
   dealDocs: (id: string) =>
     req<{ deal_id: string; packages: PitchPackageSnapshot[] }>(`/deals/${id}/docs`),
   addTrackToDeal: (deal_id: string, track_id: string) =>

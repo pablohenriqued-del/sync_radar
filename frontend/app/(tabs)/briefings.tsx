@@ -12,8 +12,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
-import { Plus, CalendarDays, MoveRight, ChevronUp, ChevronDown } from "lucide-react-native";
+import { Plus, CalendarDays, MoveRight, GripVertical } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
+import DraggableFlatList, {
+  RenderItemParams,
+  ScaleDecorator,
+} from "react-native-draggable-flatlist";
 
 import { api, Deal } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
@@ -73,40 +77,33 @@ export default function DealsKanban() {
   });
 
   const reorder = useMutation({
-    mutationFn: ({ id, direction }: { id: string; direction: "up" | "down" }) =>
-      api.reorderDeal(id, direction),
-    onMutate: async ({ id, direction }) => {
-      await qc.cancelQueries({ queryKey: ["deals"] });
-      const prev = qc.getQueryData<Deal[]>(["deals"]);
-      if (!prev) return { prev };
-      // Encontra card e vizinho na mesma coluna (apenas custom)
-      const me = prev.find((d) => d.id === id);
-      if (!me) return { prev };
-      const col = prev
-        .filter((d) => d.status === me.status && d.custom)
-        .sort((a, b) => (a.sort_index ?? 0) - (b.sort_index ?? 0));
-      const idx = col.findIndex((d) => d.id === id);
-      const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= col.length) return { prev };
-      const neighbor = col[targetIdx];
-      const mySi = me.sort_index ?? idx;
-      const nSi = neighbor.sort_index ?? targetIdx;
-      qc.setQueryData<Deal[]>(
-        ["deals"],
-        prev.map((d) => {
-          if (d.id === me.id) return { ...d, sort_index: nSi };
-          if (d.id === neighbor.id) return { ...d, sort_index: mySi };
-          return d;
-        }),
-      );
-      if (Platform.OS !== "web") Haptics.selectionAsync();
-      return { prev };
-    },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.prev) qc.setQueryData(["deals"], ctx.prev);
+    mutationFn: ({ status, ordered_ids }: { status: string; ordered_ids: string[] }) =>
+      api.reorderColumn(status, ordered_ids),
+    onError: () => {
+      Alert.alert("Não foi possível salvar a ordem", "Tente novamente.");
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["deals"] }),
   });
+
+  const commitDrag = (status: string, nextOrder: Deal[]) => {
+    // Optimistic — já aplica a ordem no cache
+    const prev = qc.getQueryData<Deal[]>(["deals"]);
+    if (prev) {
+      const customIds = nextOrder.filter((d) => d.custom).map((d) => d.id);
+      qc.setQueryData<Deal[]>(
+        ["deals"],
+        prev.map((d) => {
+          if (d.status !== status || !d.custom) return d;
+          const newIdx = customIds.indexOf(d.id);
+          return newIdx >= 0 ? { ...d, sort_index: newIdx } : d;
+        }),
+      );
+    }
+    const customIds = nextOrder.filter((d) => d.custom).map((d) => d.id);
+    if (customIds.length > 0) {
+      reorder.mutate({ status, ordered_ids: customIds });
+    }
+  };
 
   const grouped = useMemo(() => {
     const out: Record<string, Deal[]> = {
@@ -169,7 +166,7 @@ export default function DealsKanban() {
             <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>DEAL PIPELINE</Text>
             <Text style={[styles.title, { color: colors.onSurface }]}>Kanban</Text>
             <Text style={[styles.sub, { color: colors.muted }]}>
-              Toque “Mover” para mudar de etapa. Use as setinhas para reordenar dentro da coluna — a ordem fica salva.
+              Toque “Mover” para mudar de etapa. Segure o botão ⋮ e arraste para reordenar dentro da coluna — a ordem fica salva.
             </Text>
           </View>
           <TouchableOpacity
@@ -205,7 +202,7 @@ export default function DealsKanban() {
               col={col}
               deals={grouped[col.status] ?? []}
               onMove={requestMove}
-              onReorder={(id, direction) => reorder.mutate({ id, direction })}
+              onDragEnd={(nextOrder) => commitDrag(col.status, nextOrder)}
             />
           ))}
         </ScrollView>
@@ -218,178 +215,160 @@ function KanbanColumn({
   col,
   deals,
   onMove,
-  onReorder,
+  onDragEnd,
 }: {
   col: { id: string; label: string; status: string; short: string };
   deals: Deal[];
   onMove: (d: Deal) => void;
-  onReorder: (id: string, direction: "up" | "down") => void;
+  onDragEnd: (nextOrder: Deal[]) => void;
 }) {
   const { colors } = useTheme();
   const router = useRouter();
 
-  // Lista só de custom na mesma coluna para calcular first/last
-  const customIds = deals.filter((d) => d.custom).map((d) => d.id);
+  const renderItem = ({ item, drag, isActive }: RenderItemParams<Deal>) => {
+    const days = daysUntil(item.deadline);
+    const urgent = days !== null && days <= 7 && item.status !== "fechado";
+    return (
+      <ScaleDecorator>
+        <View
+          testID={`kanban-card-${item.id}`}
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: urgent ? colors.brandPrimary : colors.border,
+              borderWidth: urgent ? 1 : StyleSheet.hairlineWidth,
+              marginBottom: spacing.md,
+              shadowOpacity: isActive ? 0.3 : 0,
+              shadowRadius: 8,
+              shadowColor: "#000",
+            },
+          ]}
+        >
+          <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+            <TouchableOpacity
+              onPress={() => router.push(`/deal/${item.id}`)}
+              activeOpacity={0.85}
+              style={{ flex: 1 }}
+            >
+              <Text style={[styles.client, { color: colors.muted }]} numberOfLines={1}>
+                {item.client.toUpperCase()}
+              </Text>
+              <Text style={[styles.project, { color: colors.onSurface }]} numberOfLines={2}>
+                {item.project}
+              </Text>
+              <View style={styles.cardMeta}>
+                <Text style={[styles.budget, { color: colors.brandPrimary }]}>
+                  {formatBRL(item.budget_brl)}
+                </Text>
+                <Text style={[styles.tracks, { color: colors.muted }]}>
+                  {item.matched_tracks.length} faixa(s)
+                </Text>
+              </View>
+              {item.deadline && (
+                <View style={styles.deadlineRow}>
+                  <CalendarDays
+                    color={urgent ? colors.brandPrimary : colors.muted}
+                    size={11}
+                    strokeWidth={2.2}
+                  />
+                  <Text
+                    style={[
+                      styles.deadlineTxt,
+                      { color: urgent ? colors.brandPrimary : colors.muted },
+                    ]}
+                  >
+                    {new Date(item.deadline + "T00:00:00").toLocaleDateString("pt-BR")}
+                    {days !== null && days >= 0 && days <= 30 && ` · ${days}d`}
+                    {days !== null && days < 0 && ` · atrasado`}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            {item.custom && (
+              <TouchableOpacity
+                testID={`kanban-drag-${item.id}`}
+                onLongPress={() => {
+                  if (Platform.OS !== "web") {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  }
+                  drag();
+                }}
+                delayLongPress={120}
+                style={styles.dragHandle}
+                activeOpacity={0.6}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <GripVertical
+                  color={colors.onSurfaceTertiary}
+                  size={18}
+                  strokeWidth={2}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {item.custom ? (
+            <TouchableOpacity
+              testID={`kanban-move-${item.id}`}
+              onPress={() => onMove(item)}
+              activeOpacity={0.85}
+              style={[
+                styles.moveBtn,
+                { backgroundColor: colors.brandPrimary },
+              ]}
+            >
+              <MoveRight color={colors.onBrandPrimary} size={14} strokeWidth={2.4} />
+              <Text style={[styles.moveBtnTxt, { color: colors.onBrandPrimary }]}>
+                Mover para outra etapa
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={[styles.lockedTag, { borderColor: colors.border }]}>
+              <Text style={[styles.lockedTxt, { color: colors.muted }]}>
+                Briefing modelo · anexe uma faixa para mover
+              </Text>
+            </View>
+          )}
+        </View>
+      </ScaleDecorator>
+    );
+  };
 
   return (
     <View
       style={[
-        styles.col,
+        styles.column,
         { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
       ]}
     >
       <View style={styles.colHeader}>
-        <View style={[styles.colDot, { backgroundColor: colors.brandPrimary }]} />
-        <Text style={[styles.colLabel, { color: colors.onSurface }]}>{col.label}</Text>
-        <View style={[styles.colBadge, { backgroundColor: colors.surfaceTertiary }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.colTitle, { color: colors.onSurface }]}>{col.label}</Text>
+          <Text style={[styles.colSub, { color: colors.muted }]}>{col.short}</Text>
+        </View>
+        <View style={[styles.colBadge, { backgroundColor: colors.surface }]}>
           <Text style={[styles.colBadgeTxt, { color: colors.onSurfaceTertiary }]}>
             {deals.length}
           </Text>
         </View>
       </View>
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.xxl }}
-        showsVerticalScrollIndicator={false}
-      >
-        {deals.length === 0 ? (
-          <Text style={[styles.empty, { color: colors.muted }]}>Nenhum deal aqui ainda.</Text>
-        ) : (
-          deals.map((item) => {
-            const days = daysUntil(item.deadline);
-            const urgent = days !== null && days <= 7 && item.status !== "fechado";
-            const customIdx = customIds.indexOf(item.id);
-            const isFirst = customIdx === 0;
-            const isLast = customIdx === customIds.length - 1;
-            return (
-              <View
-                key={item.id}
-                testID={`kanban-card-${item.id}`}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: urgent ? colors.brandPrimary : colors.border,
-                    borderWidth: urgent ? 1 : StyleSheet.hairlineWidth,
-                  },
-                ]}
-              >
-                <TouchableOpacity
-                  onPress={() => router.push(`/deal/${item.id}`)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[styles.client, { color: colors.muted }]} numberOfLines={1}>
-                    {item.client.toUpperCase()}
-                  </Text>
-                  <Text style={[styles.project, { color: colors.onSurface }]} numberOfLines={2}>
-                    {item.project}
-                  </Text>
-                  <View style={styles.cardMeta}>
-                    <Text style={[styles.budget, { color: colors.brandPrimary }]}>
-                      {formatBRL(item.budget_brl)}
-                    </Text>
-                    <Text style={[styles.tracks, { color: colors.muted }]}>
-                      {item.matched_tracks.length} faixa(s)
-                    </Text>
-                  </View>
-                  {item.deadline && (
-                    <View style={styles.deadlineRow}>
-                      <CalendarDays
-                        color={urgent ? colors.brandPrimary : colors.muted}
-                        size={11}
-                        strokeWidth={2.2}
-                      />
-                      <Text
-                        style={[
-                          styles.deadlineTxt,
-                          { color: urgent ? colors.brandPrimary : colors.muted },
-                        ]}
-                      >
-                        {new Date(item.deadline + "T00:00:00").toLocaleDateString("pt-BR")}
-                        {days !== null && days >= 0 && days <= 30 && ` · ${days}d`}
-                        {days !== null && days < 0 && ` · atrasado`}
-                      </Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-
-                {item.custom ? (
-                  <View>
-                    {customIds.length > 1 && (
-                      <View style={styles.reorderRow}>
-                        <TouchableOpacity
-                          testID={`kanban-up-${item.id}`}
-                          disabled={isFirst}
-                          onPress={() => onReorder(item.id, "up")}
-                          activeOpacity={0.7}
-                          style={[
-                            styles.reorderBtn,
-                            {
-                              backgroundColor: colors.surfaceSecondary,
-                              borderColor: colors.border,
-                              opacity: isFirst ? 0.3 : 1,
-                            },
-                          ]}
-                        >
-                          <ChevronUp
-                            color={colors.onSurfaceTertiary}
-                            size={14}
-                            strokeWidth={2.2}
-                          />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          testID={`kanban-down-${item.id}`}
-                          disabled={isLast}
-                          onPress={() => onReorder(item.id, "down")}
-                          activeOpacity={0.7}
-                          style={[
-                            styles.reorderBtn,
-                            {
-                              backgroundColor: colors.surfaceSecondary,
-                              borderColor: colors.border,
-                              opacity: isLast ? 0.3 : 1,
-                            },
-                          ]}
-                        >
-                          <ChevronDown
-                            color={colors.onSurfaceTertiary}
-                            size={14}
-                            strokeWidth={2.2}
-                          />
-                        </TouchableOpacity>
-                        <Text style={[styles.reorderHint, { color: colors.muted }]}>
-                          Reordenar nesta coluna
-                        </Text>
-                      </View>
-                    )}
-                    <TouchableOpacity
-                      testID={`kanban-move-${item.id}`}
-                      onPress={() => onMove(item)}
-                      activeOpacity={0.85}
-                      style={[
-                        styles.moveBtn,
-                        { backgroundColor: colors.brandPrimary },
-                      ]}
-                    >
-                      <MoveRight color={colors.onBrandPrimary} size={14} strokeWidth={2.4} />
-                      <Text style={[styles.moveBtnTxt, { color: colors.onBrandPrimary }]}>
-                        Mover para outra etapa
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View style={[styles.lockedTag, { borderColor: colors.border }]}>
-                    <Text style={[styles.lockedTxt, { color: colors.muted }]}>
-                      Briefing modelo · anexe uma faixa para mover
-                    </Text>
-                  </View>
-                )}
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
+      {deals.length === 0 ? (
+        <Text style={[styles.empty, { color: colors.muted }]}>Nenhum deal aqui ainda.</Text>
+      ) : (
+        <DraggableFlatList<Deal>
+          data={deals}
+          keyExtractor={(d) => d.id}
+          renderItem={renderItem}
+          onDragEnd={({ data }) => onDragEnd(data)}
+          activationDistance={8}
+          autoscrollThreshold={60}
+          contentContainerStyle={{ paddingBottom: spacing.xxl }}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
     </View>
   );
 }
@@ -412,7 +391,7 @@ const styles = StyleSheet.create({
   },
   newTxt: { fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
 
-  col: {
+  column: {
     width: 300,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
@@ -420,13 +399,13 @@ const styles = StyleSheet.create({
   },
   colHeader: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
     marginBottom: spacing.md,
   },
-  colDot: { width: 8, height: 8, borderRadius: 4 },
-  colLabel: { fontSize: 14, fontWeight: "800", letterSpacing: -0.2, flex: 1 },
-  colBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  colTitle: { fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
+  colSub: { fontSize: 10, marginTop: 2, letterSpacing: 0.3, fontWeight: "600" },
+  colBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, alignSelf: "flex-start" },
   colBadgeTxt: { fontSize: 11, fontWeight: "800" },
   empty: { fontSize: 11, textAlign: "center", padding: spacing.lg, fontStyle: "italic" },
 
@@ -447,6 +426,14 @@ const styles = StyleSheet.create({
   deadlineRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
   deadlineTxt: { fontSize: 10, fontWeight: "700" },
 
+  dragHandle: {
+    marginLeft: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
   moveBtn: {
     marginTop: 12,
     flexDirection: "row",
@@ -457,27 +444,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   moveBtnTxt: { fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
-  reorderRow: {
-    marginTop: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  reorderBtn: {
-    width: 32,
-    height: 28,
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  reorderHint: {
-    fontSize: 9,
-    letterSpacing: 0.5,
-    fontWeight: "600",
-    marginLeft: 2,
-    flex: 1,
-  },
   lockedTag: {
     marginTop: 12,
     paddingVertical: 8,

@@ -1,5 +1,5 @@
 """Sync Radar backend — AI-powered sync licensing marketplace for Sony catalog."""
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -1066,6 +1066,30 @@ class ReorderRequest(BaseModel):
     direction: Literal["up", "down"]
 
 
+class BulkReorderRequest(BaseModel):
+    status: str
+    ordered_ids: List[str]
+
+
+@api_router.post("/deals/reorder-column")
+async def reorder_column(req: BulkReorderRequest):
+    """Aplica a ordem completa de uma coluna (ordered_ids na sequência
+    desejada). Usado pelo drag-and-drop no Kanban: o cliente envia a lista
+    reordenada e o backend grava sort_index incremental em todos os deals."""
+    _validate_status(req.status)
+    # Atualiza em batch: sort_index = posição na lista
+    for idx, deal_id in enumerate(req.ordered_ids):
+        await db.deals.update_one(
+            {"id": deal_id, "status": req.status},
+            {"$set": {"sort_index": idx}},
+        )
+    # Devolve coluna atualizada
+    updated = await db.deals.find(
+        {"status": req.status, "id": {"$in": req.ordered_ids}}, {"_id": 0}
+    ).sort("sort_index", 1).to_list(500)
+    return [_deal_doc_to_dict(d) for d in updated]
+
+
 @api_router.post("/deals/{deal_id}/reorder")
 async def reorder_deal(deal_id: str, req: ReorderRequest):
     """Move o deal uma posição para cima ou para baixo dentro da coluna.
@@ -1711,7 +1735,29 @@ async def pitch_deal_pdf(deal_id: str):
         options_block = f"""<div class="section-label">OPÇÕES COTADAS</div>
 <div class="empty">Ainda não há cotações salvas para este deal. Gere cotações no License Quote e salve como opções.</div>"""
 
-    # Linhas detalhadas por faixa
+    import base64
+    wordmark_path = Path(__file__).parent / "static" / "sony_music_wordmark.png"
+    wordmark_b64 = base64.b64encode(wordmark_path.read_bytes()).decode() if wordmark_path.exists() else ""
+    wordmark_img = (
+        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:40px;'/>"
+        if wordmark_b64 else "<div style='font:800 20px Georgia,serif;color:#fff;letter-spacing:4px;'>SONY MUSIC</div>"
+    )
+
+    def _track_thumb_html(track: dict) -> str:
+        """Retorna <img> base64 da capa 40×40 da faixa, ou um placeholder."""
+        aurl = track.get("artwork_url", "") or ""
+        name = aurl.rstrip("/").split("/")[-1].split("?")[0]
+        if not re.fullmatch(r"(cover_[a-f0-9]+|official_trk_[0-9]+)\.(jpg|jpeg|png|webp)", name):
+            return "<div class='thumb thumb-fallback'></div>"
+        p = Path(__file__).parent / "static" / "covers" / name
+        if not p.exists():
+            return "<div class='thumb thumb-fallback'></div>"
+        ext = name.rsplit(".", 1)[-1].lower()
+        mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+        b64 = base64.b64encode(p.read_bytes()).decode()
+        return f"<img src='data:{mime};base64,{b64}' class='thumb' alt='capa'/>"
+
+    # Linhas detalhadas por faixa (reconstrói depois do helper)
     track_rows = []
     for tid in deal.get("matched_tracks", []):
         t = get_track(tid)
@@ -1740,7 +1786,8 @@ async def pitch_deal_pdf(deal_id: str):
 
         track_rows.append(f"""<div class="trk">
           <div class="trk-head">
-            <div>
+            {_track_thumb_html(t)}
+            <div class="trk-meta">
               <div class="trk-title">{e(t['title'])}</div>
               <div class="trk-artist">{e(t['artist'])} · {e(t.get('label','Sony Music'))} · {e(t['year'])}</div>
             </div>
@@ -1749,14 +1796,6 @@ async def pitch_deal_pdf(deal_id: str):
           {quotes_tbl}
         </div>""")
     tracks_html = "".join(track_rows) or "<div class='empty'>Nenhuma faixa anexada ao deal ainda.</div>"
-
-    import base64
-    wordmark_path = Path(__file__).parent / "static" / "sony_music_wordmark.png"
-    wordmark_b64 = base64.b64encode(wordmark_path.read_bytes()).decode() if wordmark_path.exists() else ""
-    wordmark_img = (
-        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:40px;'/>"
-        if wordmark_b64 else "<div style='font:800 20px Georgia,serif;color:#fff;letter-spacing:4px;'>SONY MUSIC</div>"
-    )
 
     deadline_str = deal.get("deadline") or "—"
     html = f"""<!doctype html>
@@ -1794,7 +1833,10 @@ async def pitch_deal_pdf(deal_id: str):
 
   /* Track detail */
   .trk {{ margin-bottom: 16px; padding: 14px 16px; border: 1px solid #ececec; border-radius: 6px; page-break-inside: avoid; }}
-  .trk-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }}
+  .trk-head {{ display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }}
+  .thumb {{ width: 40px; height: 40px; border-radius: 4px; object-fit: cover; border: 1.5px solid #D91627; flex-shrink: 0; }}
+  .thumb-fallback {{ background: linear-gradient(135deg, #D91627 0%, #7a0d16 100%); }}
+  .trk-meta {{ flex: 1; min-width: 0; }}
   .trk-title {{ font-family: Georgia, serif; font-size: 14pt; font-weight: 700; color: #111; }}
   .trk-artist {{ font-size: 10pt; color: #666; margin-top: 2px; }}
   .trk-tier {{ font-size: 8pt; letter-spacing: 2px; color: #D91627; font-weight: 800; padding: 3px 8px; border: 1px solid #D91627; border-radius: 10px; }}
@@ -2317,11 +2359,16 @@ async def doc_html(slug: str, brand: str = "sony"):
     return HTMLResponse(render_doc_html(slug, brand=brand_dict, live_ctx=ctx))
 
 
-@api_router.get("/covers/{filename}")
-async def api_cover(filename: str):
+@api_router.api_route("/covers/{filename}", methods=["GET", "HEAD"])
+async def api_cover(filename: str, request: Request):
     """Serve cover art persistida localmente — garante que o mobile sempre renderize
-    mesmo quando o CDN externo bloqueia a rede do celular."""
-    # Sanitize: só aceita padrão cover_<hex>.jpg
+    mesmo quando o CDN externo bloqueia a rede do celular.
+
+    Aceita GET e HEAD (o loader de imagens do React Native/Expo faz HEAD antes
+    do GET para checar Content-Length). Usa FileResponse para streaming + headers
+    corretos (Accept-Ranges, Content-Length, Cache-Control)."""
+    from fastapi.responses import FileResponse
+    # Sanitize: aceita cover_<hex>.ext ou official_trk_<n>.ext
     if not re.fullmatch(r"(cover_[a-f0-9]+|official_trk_[0-9]+)\.(jpg|jpeg|png|webp)", filename):
         raise HTTPException(status_code=404, detail="Not found")
     path = Path(__file__).parent / "static" / "covers" / filename
@@ -2329,10 +2376,14 @@ async def api_cover(filename: str):
         raise HTTPException(status_code=404, detail="Not found")
     ext = filename.rsplit(".", 1)[-1].lower()
     mt = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
-    return Response(
-        content=path.read_bytes(),
+    return FileResponse(
+        path=str(path),
         media_type=mt,
-        headers={"Cache-Control": "public, max-age=604800"},
+        headers={
+            "Cache-Control": "public, max-age=604800, immutable",
+            "Accept-Ranges": "bytes",
+            "Access-Control-Allow-Origin": "*",
+        },
     )
 
 
