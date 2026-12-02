@@ -40,7 +40,9 @@
       "expo-web-browser",
       "expo-status-bar",
       "expo-video",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-audio",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

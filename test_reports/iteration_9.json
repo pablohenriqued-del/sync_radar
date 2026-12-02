@@ -1,0 +1,38 @@
+{
+  "summary": "I tested the backend only. All 22 pytest tests passed (100%). The roster is strict: all 300 tracks belong to the 33 allowed artists, every artist has 8 to 10 tracks, and there are no duplicate titles. Every price tier falls inside its range (classic-br 36 tracks at R$185.6k to 278.8k, hits-br 214 at R$117.2k to 221.2k, international 50 at R$386.2k to 749.3k). License quotes give the correct low/mid/high values for both PT-BR and EN keys, and I checked the multiplier math exactly. The deals workflow saves to the database correctly: create, list, add track, add multiple quotes, delete quote, delete track. The 2 PDFs are valid. Vibe search uses the real LLM, returns confidence > 80 in descending order, and only roster artists. CRITICAL: 10 of the 11 distinct preview_url mp3 files return 403 AccessDenied from Pixabay (the files don't exist on S3). Only 12 of 300 tracks have a working audio preview. Other problems: the PDF HTML replaces every comma with a dot, and user input is not escaped in the PDF HTML. Deprecated packages: none (it uses expo-audio).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/tracks (preview_url field) / gen_catalog.py:147-156 mood→url map", "issue": "10 of 11 distinct preview_url values return HTTP 403 AccessDenied (243-byte S3 XML error, the object doesn't exist) from cdn.pixabay.com, with or without a browser UA/referer. Only https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3 ('dançante') works, and only 12 of 300 tracks use it. The 15s audio player (request #7) will fail for about 96% of tracks. Broken: 2021/08/09/audio_dc39bde808, 2022/01/18/audio_dc39bde808, 2022/03/15/audio_71f0d32a68, 2022/03/19/audio_2cb79b8d5e, 2022/08/02/audio_2dde668d05, 2022/08/23/audio_6b19a62af1, 2022/10/25/audio_864e1cfd25, 2022/10/30/audio_347111d241, 2023/02/13/audio_47d1f63f1e, 2023/03/07/audio_0f5e54c2ea.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/pitch-package/{track_id}/onepager.pdf and /deal/{id}.pdf (server.py:1118, 1159)", "issue": "`.replace(',', '.')` runs on the whole HTML string, so every comma becomes a dot. Confirmed in the PDF text: mood 'romântico. jovem. verão', composers 'Luan Santana. Co-compositor', user brief 'Verão. praia. festa', client name 'TEST PDF. Client', and the CSS font-family list breaks. Only format the numbers with dots instead (e.g. f\"{v:,.0f}\".replace(',', '.'))."},
+      {"endpoint": "GET /api/pitch-package/deal/{id}.pdf", "issue": "Deal fields entered by the user (client/project/brief) go into the HTML without escaping. A client name like '<b>x</b>' rendered as markup. Use html.escape()."},
+      {"endpoint": "GET /api/pitch-package/deal/{id}.pdf", "issue": "The deal summary PDF shows only the track count. It lists neither the shortlisted track names nor the saved_quotes options (Opção 1/2 with low/mid/high), even though the saved options are the main thing the client needs to see."},
+      {"endpoint": "POST /api/license/quote", "issue": "Unknown territory/media/exclusivity/duration values silently fall back to multiplier 1.0 and return 200 (e.g. territory='marte', duration_months=7). Should return 422/400."},
+      {"endpoint": "POST /api/deals/{id}/quotes", "issue": "The server trusts the low/mid/high_brl values the client sends and doesn't recompute them from the track and parameters. It accepted low=1, mid=2, high=3. Recompute on the server, or at least check low<=mid<=high."},
+      {"endpoint": "DELETE /api/deals/{id}/quotes/{quote_id}", "issue": "Returns 200 when the quote_id doesn't exist. Should return 404. Also, DELETE on built-in brf_ deals returns 404 'Deal não encontrado' even though GET /deals/brf_001 returns 200. A 400 would be more consistent."},
+      {"endpoint": "POST /api/pitch-package", "issue": "An invalid deal_id is silently ignored and only 1 document comes back. Consider returning 404."},
+      {"endpoint": "catalog data", "issue": "Composer lists contain the placeholder 'Co-compositor' (e.g. trk_002), and it shows up in the one-pager PDF."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter9_deals_tiers_roster.py", "/app/test_reports/pytest/pytest_iter9.xml"],
+  "action_items": [
+    "CRITICAL: Replace the 10 broken Pixabay preview_url mp3 links in gen_catalog.py (mood map, lines 147-156) with URLs that work, or host the mp3s yourself (e.g. in /app/backend/static served via /api). Then regenerate catalog.py and check each URL with curl (it must return 200 audio/mpeg).",
+    "Fix the PDF comma→dot replacement in server.py:1118 and 1159. Format only the currency numbers.",
+    "Escape the deal/track fields with html.escape() before putting them into the WeasyPrint HTML.",
+    "Optional: add the shortlisted tracks and saved quote options to the deal PDF. Validate the license/quote enum keys. Recompute the quote values on the server in POST /deals/{id}/quotes. Return 404 for a missing quote_id."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 1422 lines and catalog.py is 8573 lines. Split server.py into routers (deals, pitch, deal-rooms, docs).",
+    "_all_deals caps custom deals at to_list(200).",
+    "The deal default territory 'Brasil' (capitalized label) doesn't match the quote keys ('brasil'). The frontend should map the deal territory to the calculator key when it pre-fills the calculator."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter9_deals_tiers_roster.py"],
+  "success_rate": {"backend": "100% (22/22 pytest). Functional data issue: 96% of audio previews are broken", "frontend": "not tested"},
+  "seed_data_creation": "Created TEST_ deals during the tests and deleted them by id afterwards. db.deals now has 0 TEST_ docs.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The backend URL env var is EXPO_PUBLIC_BACKEND_URL (frontend/.env). Run with: EXPO_PUBLIC_BACKEND_URL=... pytest tests/test_iter9_deals_tiers_roster.py. The deal fixture deletes its deal by id with pymongo. Check the preview URLs with curl -r 0-1000.",
+  "rca_of_issue": "Audio: gen_catalog.py hardcodes Pixabay CDN URLs, and most of those objects don't exist (S3 AccessDenied 403). It is not a hotlink/UA block, because the same request works for audio_1808fbf07a.mp3. PDF punctuation: a global str.replace(',', '.') meant for thousands separators also hits all the text and CSS."
+}

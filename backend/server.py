@@ -93,13 +93,14 @@ class VibeSearchResponse(BaseModel):
 
 
 class LicenseQuoteRequest(BaseModel):
+    """Aceita tanto chaves PT-BR (brasil, mundial, não-exclusivo) quanto
+    legacy em inglês (worldwide, non-exclusive). O dicionário de multipliers
+    tem aliases para ambos."""
     track_id: str
-    territory: Literal[
-        "brasil", "brasil-lusofonia", "latam", "mundial", "regional-estadual", "capital-unica"
-    ]
-    media: Literal["tv-aberta", "tv-fechada", "digital", "redes-sociais", "cinema", "ooh", "streaming", "game", "radio"]
+    territory: str  # ex: brasil, brasil-lusofonia, latam, mundial, worldwide, ...
+    media: str     # ex: tv-aberta, digital, cinema, tv, social, ...
     duration_months: int  # 3, 6, 12, 24, 60
-    exclusivity: Literal["não-exclusivo", "exclusivo-categoria", "totalmente-exclusivo"]
+    exclusivity: str  # ex: não-exclusivo, exclusivo-categoria, totalmente-exclusivo, non-exclusive
 
 
 class LicenseQuoteResponse(BaseModel):
@@ -482,8 +483,8 @@ def _fallback_pitch(track: dict, agency: str, campaign: str, first_name: Optiona
         f"Direitos pré-verificados: composição assinada por {', '.join(track['composers'])}, "
         f"{'sem samples' if not track['has_samples'] else 'samples liberados'}, "
         f"disponível para {', '.join(track['territories_available'])}. "
-        f"Fee base a partir de R$ {track['base_price_brl']:,.0f}".replace(",", ".")
-        + " — o valor final se ajusta ao território, mídia e janela.\n\n"
+        f"Fee base a partir de {_brl_ptbr(track['base_price_brl'])}"
+        " — o valor final se ajusta ao território, mídia e janela.\n\n"
         f"Posso enviar o auto-cut e uma cotação ao vivo pelo app. Me avise se quiser fazer um hold.\n\n"
         f"— Time de Sync, {track.get('label','Sony Music')}"
     )
@@ -517,7 +518,7 @@ async def pitch_email(req: PitchEmailRequest):
             f"Pico aos {track['peak_moment_sec']}s. Compositores: {', '.join(track['composers'])}. "
             f"Samples: {'sim — ' + (track.get('sample_info') or '') if track.get('has_samples') else 'sem samples'}. "
             f"Territórios: {', '.join(track['territories_available'])}. "
-            f"Fee base: R$ {track['base_price_brl']:,.0f}. Descrição: {track['description']} "
+            f"Fee base: {_brl_ptbr(track['base_price_brl'])}. Descrição: {track['description']} "
             f"Gravadora: {track.get('label','Sony Music')}. "
             f"Fit com marca: {', '.join(track.get('brand_categories', []))}."
         )
@@ -799,6 +800,405 @@ async def deal_room_analytics(code: str):
         "leaderboard": leaderboard,
         "activity": activity,
     }
+
+
+# ---------------------------------------------------------------------------
+# Deals — pipeline persistente (briefings internos + criação direta no app)
+# ---------------------------------------------------------------------------
+class DealCreateRequest(BaseModel):
+    client: str = Field(..., min_length=1, max_length=120)
+    project: str = Field(..., min_length=1, max_length=120)
+    brief: str = Field("", max_length=1200)
+    budget_brl: int = Field(0, ge=0)
+    media: str = "TV + Digital"
+    territory: str = "Brasil"
+    duration_months: int = 6
+    exclusivity: str = "não-exclusivo"
+    status: str = "em-negociação"
+
+
+def _deal_doc_to_dict(doc: dict) -> dict:
+    """Transforma o doc Mongo para o formato Briefing compatível com a API."""
+    return {
+        "id": doc["id"],
+        "client": doc["client"],
+        "project": doc["project"],
+        "brief": doc.get("brief", ""),
+        "budget_brl": int(doc.get("budget_brl", 0)),
+        "media": doc.get("media", "TV + Digital"),
+        "territory": doc.get("territory", "Brasil"),
+        "duration_months": int(doc.get("duration_months", 6)),
+        "exclusivity": doc.get("exclusivity", "não-exclusivo"),
+        "status": doc.get("status", "em-negociação"),
+        "matched_tracks": doc.get("matched_tracks", []),
+        "saved_quotes": doc.get("saved_quotes", []),
+        "created_at": doc.get("created_at", ""),
+        "custom": True,
+    }
+
+
+async def _all_deals() -> List[dict]:
+    """Deals = briefings estáticos + custom criados pelo usuário (Mongo)."""
+    custom_docs = await db.deals.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    customs = [_deal_doc_to_dict(d) for d in custom_docs]
+    # Briefings built-in não têm saved_quotes; retornamos no mesmo schema.
+    out = []
+    for b in BRIEFINGS:
+        out.append({**b, "saved_quotes": [], "custom": False})
+    return customs + out
+
+
+async def _find_deal(deal_id: str) -> Optional[dict]:
+    doc = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    if doc:
+        return _deal_doc_to_dict(doc)
+    for b in BRIEFINGS:
+        if b["id"] == deal_id:
+            return {**b, "saved_quotes": [], "custom": False}
+    return None
+
+
+@api_router.get("/deals")
+async def list_deals():
+    """Pipeline unificado de deals (built-in + criados no app)."""
+    deals = await _all_deals()
+    # Enriquecer com tracks
+    enriched = []
+    for d in deals:
+        tracks = [get_track(tid) for tid in d.get("matched_tracks", []) if get_track(tid)]
+        enriched.append({**d, "tracks": tracks})
+    # Ordem: mais novos primeiro
+    enriched.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+    return enriched
+
+
+@api_router.get("/deals/{deal_id}")
+async def get_deal(deal_id: str):
+    d = await _find_deal(deal_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="Deal não encontrado")
+    tracks = [get_track(tid) for tid in d.get("matched_tracks", []) if get_track(tid)]
+    return {**d, "tracks": tracks}
+
+
+@api_router.post("/deals")
+async def create_deal(req: DealCreateRequest):
+    """Cria um novo deal custom no pipeline."""
+    deal_id = f"deal_{uuid.uuid4().hex[:10]}"
+    doc = {
+        "id": deal_id,
+        "client": req.client.strip(),
+        "project": req.project.strip(),
+        "brief": req.brief.strip(),
+        "budget_brl": int(req.budget_brl),
+        "media": req.media,
+        "territory": req.territory,
+        "duration_months": int(req.duration_months),
+        "exclusivity": req.exclusivity,
+        "status": req.status,
+        "matched_tracks": [],
+        "saved_quotes": [],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.deals.insert_one(doc)
+    return _deal_doc_to_dict(doc)
+
+
+class AddTrackRequest(BaseModel):
+    track_id: str
+
+
+@api_router.post("/deals/{deal_id}/tracks")
+async def add_track_to_deal(deal_id: str, req: AddTrackRequest):
+    """Adiciona uma faixa ao deal (sem cotação ainda)."""
+    track = get_track(req.track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Faixa não encontrada")
+    # Só permite em deals custom (Mongo)
+    doc = await db.deals.find_one({"id": deal_id})
+    if not doc:
+        raise HTTPException(status_code=400, detail="Só é possível adicionar faixas em deals criados no app")
+    if req.track_id in doc.get("matched_tracks", []):
+        return _deal_doc_to_dict(doc)
+    await db.deals.update_one(
+        {"id": deal_id},
+        {"$addToSet": {"matched_tracks": req.track_id}},
+    )
+    updated = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    return _deal_doc_to_dict(updated)
+
+
+class SavedQuote(BaseModel):
+    track_id: str
+    option_label: str = Field("Opção 1", max_length=40)
+    territory: str
+    media: str
+    duration_months: int
+    exclusivity: str
+    low_brl: int
+    mid_brl: int
+    high_brl: int
+    note: Optional[str] = Field(None, max_length=400)
+
+
+@api_router.post("/deals/{deal_id}/quotes")
+async def save_quote_to_deal(deal_id: str, req: SavedQuote):
+    """Salva uma proposta/opção para o cliente dentro do deal."""
+    if not get_track(req.track_id):
+        raise HTTPException(status_code=404, detail="Faixa não encontrada")
+    doc = await db.deals.find_one({"id": deal_id})
+    if not doc:
+        raise HTTPException(status_code=400, detail="Só é possível salvar cotações em deals criados no app")
+    saved = {
+        **req.model_dump(),
+        "id": f"quote_{uuid.uuid4().hex[:8]}",
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+    }
+    update = {"$push": {"saved_quotes": saved}}
+    # Garante a faixa também no deal
+    if req.track_id not in doc.get("matched_tracks", []):
+        update["$addToSet"] = {"matched_tracks": req.track_id}
+    await db.deals.update_one({"id": deal_id}, update)
+    updated = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    return _deal_doc_to_dict(updated)
+
+
+@api_router.delete("/deals/{deal_id}/quotes/{quote_id}")
+async def delete_saved_quote(deal_id: str, quote_id: str):
+    result = await db.deals.update_one(
+        {"id": deal_id},
+        {"$pull": {"saved_quotes": {"id": quote_id}}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Deal não encontrado")
+    doc = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    return _deal_doc_to_dict(doc)
+
+
+@api_router.delete("/deals/{deal_id}/tracks/{track_id}")
+async def remove_track_from_deal(deal_id: str, track_id: str):
+    result = await db.deals.update_one(
+        {"id": deal_id},
+        {"$pull": {"matched_tracks": track_id, "saved_quotes": {"track_id": track_id}}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Deal não encontrado")
+    doc = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    return _deal_doc_to_dict(doc)
+
+
+# ---------------------------------------------------------------------------
+# Pitch Package — documentos executivos que vão junto do e-mail
+# ---------------------------------------------------------------------------
+class PitchPackageRequest(BaseModel):
+    track_id: str
+    deal_id: Optional[str] = None
+
+
+def _brl_ptbr(n: int) -> str:
+    """Formata inteiro em BRL no formato pt-BR: 1.234.567."""
+    return f"R$ {n:,.0f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+@api_router.post("/pitch-package")
+async def pitch_package(req: PitchPackageRequest):
+    """Gera dois documentos executivos para um pitch:
+    1) One-pager da faixa (track_onepager)
+    2) Resumo do deal (deal_brief) — se um deal foi anexado
+    Retorna URLs internas para download/preview.
+    """
+    track = get_track(req.track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Faixa não encontrada")
+
+    deal = None
+    if req.deal_id:
+        deal = await _find_deal(req.deal_id)
+
+    # Preparar snapshot resumido (o frontend exibe esses blocos antes do e-mail)
+    onepager = {
+        "title": f"One-pager: {track['title']} — {track['artist']}",
+        "sections": [
+            {
+                "label": "Ficha técnica",
+                "value": f"{track['genre']} · {track['year']} · {track['bpm']} BPM · {track['key']} · duração {track['duration_sec']}s · pico @ {track['peak_moment_sec']}s",
+            },
+            {
+                "label": "Mood",
+                "value": ", ".join(track["mood"]),
+            },
+            {
+                "label": "Direitos",
+                "value": (
+                    f"Gravação & publicação sob {track.get('label','Sony Music')}. "
+                    f"Compositores: {', '.join(track['composers'])}. "
+                    f"{'Sem samples — 100% original.' if not track['has_samples'] else 'Contém samples pré-liberados.'} "
+                    f"Territórios disponíveis: {', '.join(track['territories_available'])}."
+                ),
+            },
+            {
+                "label": "Sinal cultural",
+                "value": f"TikTok {track['tiktok_score']} · Reels {track['reels_score']} · Shorts {track['youtube_score']} · tendência {track['trending_delta']}",
+            },
+            {
+                "label": "Fee base de sync",
+                "value": f"A partir de {_brl_ptbr(track['base_price_brl'])}",
+            },
+        ],
+        "download_url": f"/api/pitch-package/{req.track_id}/onepager.pdf",
+    }
+
+    deal_doc = None
+    if deal:
+        deal_doc = {
+            "title": f"Resumo do Deal: {deal['project']}",
+            "sections": [
+                {"label": "Cliente", "value": deal["client"]},
+                {"label": "Projeto", "value": deal["project"]},
+                {"label": "Briefing", "value": deal.get("brief", "") or "—"},
+                {
+                    "label": "Mídia / Território / Prazo",
+                    "value": f"{deal['media']} · {deal['territory']} · {deal['duration_months']} meses · {deal['exclusivity']}",
+                },
+                {
+                    "label": "Budget indicado",
+                    "value": _brl_ptbr(int(deal.get("budget_brl", 0))),
+                },
+            ],
+            "download_url": f"/api/pitch-package/deal/{deal['id']}.pdf",
+        }
+
+    return {
+        "track_id": track["id"],
+        "deal_id": req.deal_id,
+        "documents": [d for d in (onepager, deal_doc) if d],
+    }
+
+
+@api_router.get("/pitch-package/{track_id}/onepager.pdf")
+async def pitch_onepager_pdf(track_id: str):
+    """Renderiza o one-pager como PDF simples via WeasyPrint."""
+    from weasyprint import HTML
+    import html as html_mod
+    track = get_track(track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Faixa não encontrada")
+
+    def e(v) -> str:
+        return html_mod.escape(str(v))
+
+    def brl(n: int) -> str:
+        return f"R$ {n:,.0f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    samples_line = (
+        "contém pré-liberados" if track["has_samples"]
+        else "sem samples — 100% original"
+    )
+    html = (
+        f"<html><head><meta charset=\"utf-8\"><title>One-pager {e(track['title'])}</title>"
+        "<style>"
+        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 40px; color: #111; }"
+        "h1 { font-size: 28px; margin: 0 0 4px 0; letter-spacing: -1px; }"
+        "h2 { font-size: 13px; letter-spacing: 2px; color: #d31027; text-transform: uppercase; margin-bottom: 4px; margin-top: 24px; }"
+        ".artist { color: #666; font-size: 15px; margin-bottom: 20px; }"
+        ".row { font-size: 13px; line-height: 1.6; margin-bottom: 4px; }"
+        ".fee { font-size: 36px; font-weight: 700; margin-top: 10px; color: #111; }"
+        ".footer { margin-top: 40px; font-size: 11px; color: #999; }"
+        "</style></head><body>"
+        "<h2>SONY MUSIC · SYNC RADAR ONE-PAGER</h2>"
+        f"<h1>{e(track['title'])}</h1>"
+        f"<div class=\"artist\">{e(track['artist'])} · {e(track['year'])}</div>"
+        "<h2>Ficha técnica</h2>"
+        f"<div class=\"row\">{e(track['genre'])} · {e(track['bpm'])} BPM · {e(track['key'])} · duração {e(track['duration_sec'])}s · pico @ {e(track['peak_moment_sec'])}s</div>"
+        "<h2>Mood</h2>"
+        f"<div class=\"row\">{e(', '.join(track['mood']))}</div>"
+        "<h2>Direitos</h2>"
+        f"<div class=\"row\">Compositores: {e(', '.join(track['composers']))}</div>"
+        f"<div class=\"row\">Editora: {e(track.get('publisher','—'))}</div>"
+        f"<div class=\"row\">Gravadora: {e(track.get('label','Sony Music'))}</div>"
+        f"<div class=\"row\">Samples: {e(samples_line)}</div>"
+        f"<div class=\"row\">Territórios: {e(', '.join(track['territories_available']))}</div>"
+        "<h2>Sinal cultural</h2>"
+        f"<div class=\"row\">TikTok {e(track['tiktok_score'])}% · Reels {e(track['reels_score'])}% · Shorts {e(track['youtube_score'])}% · tendência {e(track['trending_delta'])}</div>"
+        "<h2>Fee base de sync</h2>"
+        f"<div class=\"fee\">{brl(track['base_price_brl'])}</div>"
+        "<div class=\"row\" style=\"color:#666\">O valor final se ajusta a território, mídia, janela e exclusividade.</div>"
+        "<div class=\"footer\">Sync Radar · Sony Music Brasil — documento gerado automaticamente pelo app.</div>"
+        "</body></html>"
+    )
+    pdf_bytes = HTML(string=html).write_pdf()
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="onepager-{track_id}.pdf"'},
+    )
+
+
+@api_router.get("/pitch-package/deal/{deal_id}.pdf")
+async def pitch_deal_pdf(deal_id: str):
+    from weasyprint import HTML
+    import html as html_mod
+    deal = await _find_deal(deal_id)
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal não encontrado")
+
+    def e(v) -> str:
+        return html_mod.escape(str(v))
+
+    def brl(n: int) -> str:
+        return f"R$ {n:,.0f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    # Faixas + cotações salvas enriquecidas
+    track_rows = []
+    for tid in deal.get("matched_tracks", []):
+        t = get_track(tid)
+        if not t:
+            continue
+        quotes = [q for q in deal.get("saved_quotes", []) if q.get("track_id") == tid]
+        quote_lines = ""
+        if quotes:
+            items = "".join(
+                f"<li>{e(q.get('option_label','Opção'))}: {brl(int(q['mid_brl']))} "
+                f"({brl(int(q['low_brl']))}–{brl(int(q['high_brl']))}) · {e(q['territory'])} · {e(q['media'])} · {e(q['duration_months'])}m · {e(q['exclusivity'])}</li>"
+                for q in quotes
+            )
+            quote_lines = f"<ul style='margin:4px 0 8px 18px; padding:0;'>{items}</ul>"
+        track_rows.append(
+            f"<div class=\"trk\"><div class=\"row\"><b>{e(t['title'])}</b> — {e(t['artist'])} · {e(t.get('label','Sony Music'))}</div>{quote_lines}</div>"
+        )
+    tracks_html = "".join(track_rows) or "<div class=\"row\">Nenhuma faixa na shortlist ainda.</div>"
+
+    html = (
+        f"<html><head><meta charset=\"utf-8\"><title>Resumo {e(deal['project'])}</title>"
+        "<style>"
+        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 40px; color: #111; }"
+        "h1 { font-size: 26px; margin: 0 0 4px 0; letter-spacing: -0.8px; }"
+        "h2 { font-size: 13px; letter-spacing: 2px; color: #d31027; text-transform: uppercase; margin-top: 24px; margin-bottom: 4px; }"
+        ".client { color: #666; font-size: 14px; margin-bottom: 20px; }"
+        ".row { font-size: 13px; line-height: 1.6; }"
+        ".budget { font-size: 28px; font-weight: 700; margin-top: 8px; }"
+        ".trk { padding: 8px 0; border-bottom: 1px solid #eee; }"
+        "ul { font-size: 12px; color: #444; }"
+        "</style></head><body>"
+        "<h2>SONY MUSIC · SYNC RADAR</h2>"
+        f"<h1>{e(deal['project'])}</h1>"
+        f"<div class=\"client\">{e(deal['client'])}</div>"
+        "<h2>Briefing</h2>"
+        f"<div class=\"row\">{e(deal.get('brief','—') or '—')}</div>"
+        "<h2>Mídia / Território / Prazo</h2>"
+        f"<div class=\"row\">{e(deal['media'])} · {e(deal['territory'])} · {e(deal['duration_months'])} meses · {e(deal['exclusivity'])}</div>"
+        "<h2>Budget indicado</h2>"
+        f"<div class=\"budget\">{brl(int(deal.get('budget_brl',0)))}</div>"
+        f"<h2>Faixas na shortlist · {len(deal.get('matched_tracks',[]))}</h2>"
+        f"{tracks_html}"
+        "</body></html>"
+    )
+    pdf_bytes = HTML(string=html).write_pdf()
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="deal-{deal_id}.pdf"'},
+    )
 
 
 # ---------------------------------------------------------------------------

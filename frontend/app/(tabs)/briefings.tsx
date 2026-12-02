@@ -10,58 +10,72 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { Plus } from "lucide-react-native";
 
-import { api, Briefing } from "@/src/api";
+import { api, Deal } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { StatusPill } from "@/src/components/StatusPill";
 
-const FILTERS: { id: string; label: string; status?: Briefing["status"] }[] = [
-  { id: "all", label: "All" },
-  { id: "urgent", label: "Urgent", status: "urgent" },
-  { id: "in-negotiation", label: "In Negotiation", status: "in-negotiation" },
-  { id: "shortlisted", label: "Shortlisted", status: "shortlisted" },
-  { id: "closed-won", label: "Closed-Won", status: "closed-won" },
+const FILTERS: { id: string; label: string; status?: string }[] = [
+  { id: "all", label: "Todos" },
+  { id: "urgente", label: "Urgentes", status: "urgente" },
+  { id: "em-negociação", label: "Em negociação", status: "em-negociação" },
+  { id: "shortlist", label: "Shortlist", status: "shortlist" },
+  { id: "fechado", label: "Fechados", status: "fechado" },
 ];
 
 function formatBRL(n: number) {
-  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(1)}M`.replace(".", ",");
+  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(1).replace(".", ",")}M`;
   if (n >= 1_000) return `R$ ${(n / 1_000).toFixed(0)}k`;
   return `R$ ${n}`;
 }
 
 function daysAgo(iso: string) {
+  if (!iso) return "—";
   const then = new Date(iso).getTime();
   const now = Date.now();
   const days = Math.floor((now - then) / 86_400_000);
-  if (days <= 0) return "today";
-  if (days === 1) return "1d ago";
-  return `${days}d ago`;
+  if (days <= 0) return "hoje";
+  if (days === 1) return "1d atrás";
+  return `${days}d atrás`;
 }
 
-export default function BriefingsScreen() {
+export default function DealsScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const router = useRouter();
   const [filter, setFilter] = useState("all");
 
-  const briefings = useQuery({ queryKey: ["briefings"], queryFn: api.briefings });
+  const deals = useQuery({ queryKey: ["deals"], queryFn: api.deals });
 
   const filtered =
     filter === "all"
-      ? briefings.data
-      : briefings.data?.filter((b) => b.status === (filter as Briefing["status"]));
+      ? deals.data
+      : deals.data?.filter((b: Deal) => b.status === (filter as Deal["status"]));
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.surface }]} testID="briefings-screen">
+    <View style={[styles.root, { backgroundColor: colors.surface }]} testID="deals-screen">
       <View style={{ paddingTop: insets.top, paddingHorizontal: spacing.lg }}>
-        <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>BRIEFINGS</Text>
-        <Text style={[styles.title, { color: colors.onSurface }]}>Deal pipeline</Text>
-        <Text style={[styles.sub, { color: colors.muted }]}>
-          Active sync licensing requests across the roster
-        </Text>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>DEAL PIPELINE</Text>
+            <Text style={[styles.title, { color: colors.onSurface }]}>Deals ativos</Text>
+            <Text style={[styles.sub, { color: colors.muted }]}>
+              Briefings e negociações de sync licensing do time Sony Music
+            </Text>
+          </View>
+          <TouchableOpacity
+            testID="new-deal-fab"
+            onPress={() => router.push("/new-deal")}
+            activeOpacity={0.88}
+            style={[styles.newBtn, { backgroundColor: colors.brandPrimary }]}
+          >
+            <Plus color={colors.onBrandPrimary} size={18} strokeWidth={2.4} />
+            <Text style={[styles.newTxt, { color: colors.onBrandPrimary }]}>Novo Deal</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* Filter chips */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -105,17 +119,17 @@ export default function BriefingsScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        {briefings.isLoading && <ActivityIndicator color={colors.brandPrimary} />}
+        {deals.isLoading && <ActivityIndicator color={colors.brandPrimary} />}
         {filtered?.length === 0 && (
           <Text style={{ color: colors.muted, textAlign: "center", marginTop: 40 }}>
-            No briefings for this filter.
+            Nenhum deal neste filtro.
           </Text>
         )}
         {filtered?.map((b) => (
           <TouchableOpacity
             key={b.id}
-            testID={`briefing-${b.id}`}
-            onPress={() => router.push(`/briefing/${b.id}`)}
+            testID={`deal-${b.id}`}
+            onPress={() => router.push(`/deal/${b.id}`)}
             activeOpacity={0.85}
             style={[
               styles.card,
@@ -133,7 +147,7 @@ export default function BriefingsScreen() {
             </View>
 
             <Text style={[styles.brief, { color: colors.onSurfaceTertiary }]} numberOfLines={2}>
-              {b.brief}
+              {b.brief || "Sem briefing descrito."}
             </Text>
 
             <View style={styles.meta}>
@@ -145,14 +159,14 @@ export default function BriefingsScreen() {
               </View>
               <View style={[styles.metaDivider, { backgroundColor: colors.border }]} />
               <View style={styles.metaCell}>
-                <Text style={[styles.metaLabel, { color: colors.muted }]}>MEDIA</Text>
+                <Text style={[styles.metaLabel, { color: colors.muted }]}>MÍDIA</Text>
                 <Text style={[styles.metaVal, { color: colors.onSurface }]} numberOfLines={1}>
                   {b.media}
                 </Text>
               </View>
               <View style={[styles.metaDivider, { backgroundColor: colors.border }]} />
               <View style={styles.metaCell}>
-                <Text style={[styles.metaLabel, { color: colors.muted }]}>WHEN</Text>
+                <Text style={[styles.metaLabel, { color: colors.muted }]}>QUANDO</Text>
                 <Text style={[styles.metaVal, { color: colors.onSurface }]}>
                   {daysAgo(b.created_at)}
                 </Text>
@@ -161,7 +175,8 @@ export default function BriefingsScreen() {
 
             <View style={styles.footer}>
               <Text style={[styles.footTxt, { color: colors.muted }]}>
-                {b.matched_tracks.length} tracks curated · {b.territory} · {b.exclusivity}
+                {b.matched_tracks.length} faixa(s) · {b.territory} · {b.exclusivity}
+                {b.custom ? " · criado no app" : ""}
               </Text>
             </View>
           </TouchableOpacity>
@@ -173,6 +188,7 @@ export default function BriefingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  headerRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   eyebrow: {
     fontSize: 10,
     fontWeight: "800",
@@ -180,15 +196,22 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: 6,
   },
-  title: { fontSize: 32, fontWeight: "700", letterSpacing: -0.8 },
-  sub: { fontSize: 13, marginTop: 4, lineHeight: 18 },
+  title: { fontSize: 30, fontWeight: "700", letterSpacing: -0.8 },
+  sub: { fontSize: 12, marginTop: 4, lineHeight: 18 },
+
+  newBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    marginTop: spacing.lg,
+  },
+  newTxt: { fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
 
   chipsScroll: { marginTop: spacing.lg, height: 56, flexGrow: 0, flexShrink: 0 },
-  chipsRow: {
-    paddingHorizontal: spacing.lg,
-    gap: 8,
-    alignItems: "center",
-  },
+  chipsRow: { paddingHorizontal: spacing.lg, gap: 8, alignItems: "center" },
   chip: {
     flexShrink: 0,
     height: 36,
@@ -199,11 +222,7 @@ const styles = StyleSheet.create({
   },
   chipTxt: { fontSize: 12, fontWeight: "700", letterSpacing: 0.3 },
 
-  card: {
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.lg,
-  },
+  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
   cardTop: {
     flexDirection: "row",
     alignItems: "flex-start",

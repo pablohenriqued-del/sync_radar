@@ -37,3 +37,15 @@ It matches creative briefings from ad agencies, film studios, brands and games t
 - Real audio playback (waveform is animated visual; needs a real preview URL + expo-audio in v2).
 - Real trend feed (currently seeded scores).
 - Auth (Okta SSO planned for v1).
+
+## Dec 2026 — Workflow pt-BR (Deals First) + Roster estrito + Tiers + Áudio real
+- **Novo workflow**: Faixa → Deal Picker (deal existente ou novo) → Deal Detail. Só então aparecem CTAs License Quote + Pitch por faixa, sempre no contexto de um deal.
+- **License Quote**: territórios Brasil/Lusofonia/LATAM/Mundial (+ 9 mídias, 5 prazos, 3 exclusividades) em pt-BR, com botão "Salvar como opção" que persiste no deal — suporta múltiplas opções por faixa (Opção 1, 2, 3…).
+- **Pitch 2 passos**: Primeiro gera documentos executivos (One-pager da faixa em PDF + Resumo do deal em PDF). Depois o e-mail IA faz referência aos anexos.
+- **Deals pipeline persistente**: coleção `deals` no Mongo. Endpoints POST/GET/DELETE em `/api/deals/*`.
+- **Catálogo**: 300 faixas, restrito ao roster real de 33 artistas:
+  - Sony Music BR (15): Luan Santana, Ludmilla, Pedro Sampaio, Zaynara, Raphaela Santos, Panda, Capital Inicial, Gusttavo Lima, Zé Vaqueiro, Roberto Carlos, Dennis DJ, Luísa Sonza, Marina Sena, Baco Exu do Blues, Pabllo Vittar.
+  - Som Livre (13): Luan Pereira, Marília Mendonça, Dilsinho, Zé Neto & Cristiano, Jota.pê, Djavan, Melly, Bruna Black, Ayla & Julio Cesar, Silva, Maiara & Maraisa, Israel & Rodolffo, Menos É Mais.
+  - Sony International (5): Adele, Beyoncé, Harry Styles, The Weeknd, Shakira.
+- **Tiers de preço**: classic-br R$180-280k, hits-br R$120-220k, international R$380-750k.
+- **Áudio real**: `AudioSnippet` com `expo-audio`; trecho de 15s começando no `peak_moment_sec`; biblioteca mapeia 16 moods → sample SoundHelix estável.

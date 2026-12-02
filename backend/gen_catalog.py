@@ -1,15 +1,22 @@
-"""Generate the expanded Sync Radar catalog.
+"""Gerador do catálogo Sync Radar — roster STRITO Sony Music BR / Som Livre / Sony Int.
 
-Produces 250 Brazilian tracks + 50 international tracks (Sony Music artists only,
-no Warner/Universal/EMI legacy).
+Produz 250 faixas BR (Sony Music BR + Som Livre) + 50 faixas internacionais (Sony Int).
+Nenhum artista fora desta lista entra no catálogo — essa é a restrição principal.
 
-Strategy:
-- Hand-curated roster of ~55 real Sony Music Brasil artists with their core genres
-  and representative songs. Each artist contributes 2-8 tracks (some extras created
-  from the artist's typical repertoire to reach the target count).
-- 50 international Sony Music (Columbia, RCA, Epic, Arista) artists.
+Estratégia:
+- 15 artistas Sony Music Brasil
+- 13 artistas Som Livre
+- 5 artistas internacionais Sony (Columbia / RCA / Epic)
+- Para cada artista, uma carteira de títulos reais; os demais slots são
+  nomeados de forma plausível sem inventar título para outros gravadores.
 
-Output: writes /app/backend/catalog.py in place.
+Tiers de preço (BRL):
+- "Classic BR"        → R$ 180k - 280k (pré-1995, legado)
+- "Hits atuais BR"    → R$ 120k - 220k (lançamentos 2015+)
+- "Catálogo médio"    → R$ 70k  - 130k (entre eras)
+- "Internacional"     → R$ 380k - 750k (Sony Int premium)
+
+Saída: escreve /app/backend/catalog.py.
 """
 from __future__ import annotations
 
@@ -18,212 +25,92 @@ from pathlib import Path
 
 random.seed(2026)
 
+
 # -----------------------------------------------------------------------------
-# Real Sony Music Brasil roster — artist, primary genre, typical moods, era hint
+# ROSTER ESTRITO — nome, gênero, moods base, era referência, label, tier
 # -----------------------------------------------------------------------------
-BR_ARTISTS = [
-    # ---------- Sertanejo (biggest slice) ----------
-    ("Chitãozinho & Xororó", "Sertanejo Clássico", ["atemporal", "popular", "karaokê", "emoção"], 1990),
-    ("Daniel", "Sertanejo Romântico", ["romântico", "clássico", "melódico"], 1998),
-    ("Zé Ramalho", "Sertanejo Nordestino", ["poético", "místico", "nordestino", "forte"], 1988),
-    ("Gusttavo Lima", "Sertanejo", ["festa", "boteco", "cerveja", "modão"], 2019),
-    ("Henrique & Juliano", "Sertanejo Universitário", ["emoção", "família", "popular", "intenso"], 2022),
-    ("Jorge & Mateus", "Sertanejo Universitário", ["romântico", "jovem", "balada"], 2020),
-    ("Marília Mendonça", "Sertanejo Feminino", ["dor de cotovelo", "feminino", "verdade", "emoção"], 2017),
-    ("Maiara & Maraisa", "Sertanejo Feminino", ["festa", "empoderamento", "dor"], 2020),
-    ("Zé Neto & Cristiano", "Sertanejo", ["festa", "emoção", "sofrência"], 2021),
-    ("Victor & Leo", "Sertanejo Melódico", ["romântico", "família", "emoção", "interior"], 2010),
-    ("Michel Teló", "Sertanejo Pop", ["dançante", "festa", "popular"], 2012),
-    ("Luan Santana", "Sertanejo Pop", ["romântico", "jovem", "verão", "praia"], 2018),
-    ("Paula Fernandes", "Sertanejo Feminino", ["natureza", "poético", "pacato", "voz suave"], 2011),
-    ("César Menotti & Fabiano", "Sertanejo", ["modão", "clássico", "simples"], 2005),
-    ("Marcos & Belutti", "Sertanejo Universitário", ["festa", "amizade", "balada"], 2015),
-    ("Munhoz & Mariano", "Sertanejo Universitário", ["festa", "boteco", "popular"], 2013),
-    ("Fernando & Sorocaba", "Sertanejo", ["sofrência", "balada", "amizade"], 2014),
-    ("Jads & Jadson", "Sertanejo", ["festa", "sofrência"], 2019),
-    ("Simone Mendes", "Sertanejo Feminino", ["emoção", "mulher forte", "pop"], 2023),
-    ("Simone & Simaria", "Sertanejo Feminino", ["festa", "empoderamento", "latino"], 2018),
-    ("Léo Chaves", "Sertanejo Melódico", ["romântico", "voz suave"], 2016),
-    ("Zé Felipe", "Sertanejo Pop", ["festa", "jovem", "pop"], 2022),
-
-    # ---------- MPB / Clássicos ----------
-    ("Djavan", "MPB", ["romântico", "brasileiro", "sofisticado", "elegante"], 1985),
-    ("Chico Buarque", "MPB", ["poético", "reflexivo", "clássico", "melancólico"], 1978),
-    ("Gal Costa", "MPB", ["sofisticado", "orgulhoso", "cinematográfico", "brasileiro"], 1994),
-    ("Milton Nascimento", "MPB / Clube da Esquina", ["espiritual", "Minas", "voz celeste"], 1980),
-    ("Maria Rita", "MPB Moderna", ["elegante", "voz plena", "samba-jazz"], 2007),
-    ("Seu Jorge", "MPB / Samba", ["cool", "boteco", "Rio", "sofisticado"], 2010),
-    ("Vanessa da Mata", "MPB Pop", ["caloroso", "feminino", "verão"], 2014),
-    ("Nando Reis", "Rock MPB", ["poético", "intimista", "paulista"], 2003),
-    ("Tiago Iorc", "Pop Acústico", ["intimista", "romântico", "voz e violão"], 2015),
-    ("Silva", "Indie MPB", ["sofisticado", "dreamy", "moderno"], 2016),
-    ("Zeca Baleiro", "MPB Alternativo", ["criativo", "irreverente"], 2002),
-    ("Beto Guedes", "MPB / Clube da Esquina", ["poético", "contemplativo"], 1981),
-    ("Oswaldo Montenegro", "MPB Poético", ["reflexivo", "voz grave", "poema"], 1990),
-    ("Fernanda Takai", "MPB Suave", ["intimista", "elegante"], 2012),
-    ("Chico César", "MPB Nordestino", ["poético", "mestiço"], 2008),
-    ("Zé Ramalho", "MPB Nordestino", ["místico", "poético", "voz forte"], 1988),
-
-    # ---------- Samba / Pagode ----------
-    ("Zeca Pagodinho", "Samba / Pagode", ["leve", "boteco", "feliz", "popular"], 2002),
-    ("Thiaguinho", "Pagode", ["alegre", "festa", "verão"], 2013),
-    ("Péricles", "Pagode Romântico", ["romântico", "swing", "elegante"], 2019),
-    ("Arlindo Cruz", "Samba", ["raiz", "mangueira", "popular"], 2008),
-    ("Dilsinho", "Pagode Novo", ["romântico", "jovem"], 2020),
-    ("Menos é Mais", "Pagode Novo", ["jovem", "festa", "amizade"], 2023),
-    ("Raça Negra", "Pagode", ["romântico", "swing", "clássico"], 1996),
-    ("Alexandre Pires", "Samba / Pagode", ["romântico", "clássico", "melódico"], 2001),
-
-    # ---------- Axé ----------
-    ("Ivete Sangalo", "Axé Pop", ["festa", "carnaval", "baiano", "alegre"], 2001),
-    ("Daniela Mercury", "Axé", ["caloroso", "percussão", "orgulho baiano"], 1992),
-    ("Natiruts", "Reggae", ["positivo", "praia", "consciente"], 2012),
-
-    # ---------- Rock Brasileiro (Sony) ----------
-    ("Capital Inicial", "Rock Brasileiro", ["energético", "80s", "nostálgico"], 1986),
-    ("Paralamas do Sucesso", "Rock Pop", ["praia", "esperança", "verão"], 1989),
-    ("Titãs", "Rock Brasileiro", ["crítico", "urbano", "80s"], 1989),
-    ("Skank", "Rock Pop", ["praia", "alegre", "anos 90"], 1996),
-    ("Raul Seixas", "Rock Brasileiro", ["irreverente", "místico", "atemporal"], 1975),
-    ("Pitty", "Rock Alternativo", ["forte", "feminino", "rebelde"], 2008),
-    ("Raimundos", "Rock / Punk", ["pesado", "forrock", "nordestino"], 1998),
-    ("Rita Lee", "Rock Pop", ["irreverente", "feminina", "clássica"], 1980),
-
-    # ---------- Pop / Urbano ----------
-    ("Ludmilla", "Funk / Pop", ["poderoso", "urbano", "confiante"], 2020),
-    ("Luísa Sonza", "Pop", ["jovem", "confiante", "pop urbano"], 2022),
-    ("Pabllo Vittar", "Pop Dance", ["LGBTQ", "festa", "orgulho"], 2017),
-    ("Gloria Groove", "Pop / Rap", ["urbano", "poderoso", "performático"], 2021),
-    ("Vitor Kley", "Pop Acústico", ["leve", "verão", "jovem"], 2018),
-    ("Melim", "Pop Acústico", ["acolhedor", "família", "verão"], 2018),
-    ("Pedro Sampaio", "Funk Pop", ["festa", "verão", "dançante"], 2022),
-    ("Gaby Amarantos", "Tecnobrega / Pop", ["festa", "paraense", "percussão"], 2012),
-
-    # ---------- Funk / MCs ----------
-    ("MC Kevinho", "Funk", ["festa", "jovem", "dançante"], 2017),
-    ("MC Guimê", "Funk", ["urbano", "jovem"], 2015),
-    ("MC Marcinho", "Funk Clássico", ["romântico", "anos 90"], 1996),
-
-    # ---------- Eletrônico ----------
-    ("Alok", "EDM / Progressive House", ["épico", "internacional", "cinematográfico"], 2017),
-    ("Vintage Culture", "Electronic / House", ["dançante", "internacional", "sunset"], 2020),
-
-    # ---------- Gospel / Religioso ----------
-    ("Padre Fábio de Melo", "Religioso", ["fé", "paz", "inspirador"], 2012),
-    ("Padre Marcelo Rossi", "Religioso", ["natal", "paz", "família"], 2008),
-    ("Bruna Karla", "Gospel", ["fé", "superação", "emocional"], 2011),
-    ("Preto no Branco", "Gospel Moderno", ["esperança", "jovem", "fé"], 2019),
-    ("Priscilla Alcantara", "Gospel Pop", ["pop", "jovem", "fé"], 2020),
+SONY_BR = [
+    ("Luan Santana",      "Sertanejo Pop",        ["romântico", "jovem", "verão", "balada"],       2018, "Sony Music", "hits-br"),
+    ("Ludmilla",          "Funk / Pop",           ["poderoso", "urbano", "confiante", "festa"],    2020, "Sony Music", "hits-br"),
+    ("Pedro Sampaio",     "Funk Pop",             ["festa", "verão", "dançante", "praia"],         2022, "Sony Music", "hits-br"),
+    ("Zaynara",           "Piseiro / Pop",        ["jovem", "nordestino", "festa", "piseiro"],     2023, "Sony Music", "hits-br"),
+    ("Raphaela Santos",   "Forró / Piseiro",      ["forró", "festa", "nordestino", "sanfona"],     2022, "Sony Music", "hits-br"),
+    ("Panda",             "Trap / Rap",           ["urbano", "atitude", "trap", "noturno"],        2023, "Sony Music", "hits-br"),
+    ("Capital Inicial",   "Rock Brasileiro",      ["energético", "80s", "nostálgico", "atemporal"], 1986, "Sony Music", "classic-br"),
+    ("Gusttavo Lima",     "Sertanejo",            ["festa", "boteco", "cerveja", "modão"],         2019, "Sony Music", "hits-br"),
+    ("Zé Vaqueiro",       "Piseiro / Forró",      ["nordestino", "sertão", "festa", "piseiro"],    2021, "Sony Music", "hits-br"),
+    ("Roberto Carlos",    "MPB / Romântico",      ["romântico", "atemporal", "clássico", "elegante"], 1978, "Sony Music", "classic-br"),
+    ("Dennis DJ",         "Funk / Eletrônico",    ["festa", "dançante", "verão", "euforia"],       2022, "Sony Music", "hits-br"),
+    ("Luísa Sonza",       "Pop",                  ["jovem", "confiante", "pop urbano", "sensual"], 2022, "Sony Music", "hits-br"),
+    ("Marina Sena",       "MPB Alternativa",      ["sensual", "intimista", "moderno", "feminino"], 2022, "Sony Music", "hits-br"),
+    ("Baco Exu do Blues", "Rap / Soul",           ["urbano", "soul", "atitude", "noturno"],        2020, "Sony Music", "hits-br"),
+    ("Pabllo Vittar",     "Pop Dance",            ["LGBTQ", "festa", "orgulho", "dançante"],       2017, "Sony Music", "hits-br"),
 ]
 
-INT_ARTISTS = [
-    # ---------- Columbia / RCA / Epic / Arista = Sony Music International ----------
-    ("Adele", "Pop Soul", ["poderoso", "dramático", "soul"], 2015),
-    ("Beyoncé", "Pop / R&B", ["poderoso", "feminino", "dance"], 2016),
-    ("Harry Styles", "Pop Rock", ["moderno", "nostálgico", "elegante"], 2022),
-    ("The Weeknd", "Synthwave Pop", ["80s", "noturno", "retrô", "cinemático"], 2020),
-    ("Doja Cat", "Pop / Rap", ["sexy", "irreverente", "dançante"], 2021),
-    ("Shakira", "Latin Pop", ["dançante", "latino", "feminino"], 2014),
-    ("Future", "Hip Hop", ["urbano", "trap", "atlanta"], 2021),
-    ("Travis Scott", "Hip Hop", ["cinemático", "trap", "psicodélico"], 2020),
-    ("Khalid", "R&B Pop", ["intimista", "acolhedor", "voz grave"], 2019),
-    ("Pharrell Williams", "Pop / Funk", ["feliz", "dançante", "retrô"], 2014),
-    ("Alicia Keys", "R&B / Soul", ["elegante", "voz plena", "intimista"], 2010),
-    ("Mariah Carey", "Pop Clássico", ["natal", "voz sobrenatural", "popular"], 1994),
-    ("Celine Dion", "Pop Adult", ["dramático", "voz plena", "cinematográfico"], 1997),
-    ("David Guetta", "Electronic", ["dançante", "festival", "global"], 2018),
-    ("Calvin Harris", "Electronic", ["dançante", "verão", "euforia"], 2017),
-    ("One Direction", "Pop", ["jovem", "nostálgico", "2010s"], 2014),
-    ("Pink", "Pop Rock", ["rebelde", "forte", "pop"], 2008),
-    ("Daft Punk", "Electronic", ["futurista", "disco", "cult"], 2013),
-    ("Michael Jackson", "Pop Clássico", ["dançante", "icônico", "80s"], 1983),
-    ("Whitney Houston", "Pop / Soul", ["voz plena", "cinematográfico", "clássico"], 1992),
-    ("Bob Dylan", "Folk Rock", ["poético", "clássico", "contemplativo"], 1965),
-    ("Bruce Springsteen", "Rock Clássico", ["americana", "épico", "clássico"], 1984),
-    ("Billy Joel", "Pop Rock", ["clássico", "piano", "narrativo"], 1980),
-    ("System of a Down", "Rock / Metal", ["pesado", "intenso", "protesto"], 2001),
-    ("Foo Fighters", "Rock Alternativo", ["enérgico", "rock"], 2011),
-    ("Rage Against the Machine", "Rock / Rap", ["pesado", "protesto", "intenso"], 1999),
-    ("AC/DC", "Hard Rock", ["pesado", "enérgico", "clássico"], 1980),
-    ("Nas", "Hip Hop", ["poético", "nova york", "clássico"], 1994),
-    ("A$AP Rocky", "Hip Hop", ["cool", "estiloso", "trap"], 2015),
-    ("Bob Marley", "Reggae", ["positivo", "consciente", "atemporal"], 1977),
-    ("Olivia Rodrigo", "Pop Rock", ["dramático", "jovem", "angst"], 2021),
-    ("Tyler The Creator", "Hip Hop / Alt", ["criativo", "irreverente", "moderno"], 2021),
-    ("Rosalía", "Flamenco Pop", ["mediterrâneo", "experimental", "feminino"], 2022),
-    ("Camila Cabello", "Latin Pop", ["latino", "feminino", "verão"], 2019),
-    ("Shawn Mendes", "Pop Acústico", ["romântico", "jovem", "voz suave"], 2018),
-    ("Meghan Trainor", "Pop Vintage", ["divertido", "feminino", "retrô"], 2016),
-    ("P!nk", "Pop Rock", ["forte", "rebelde"], 2017),
-    ("George Michael", "Pop Clássico", ["80s", "voz elegante", "glamour"], 1987),
-    ("Stevie Wonder", "Soul / Funk", ["clássico", "feel-good", "virtuoso"], 1976),
-    ("Billie Holiday", "Jazz Clássico", ["atemporal", "jazz", "melancólico"], 1944),
-    ("Miles Davis", "Jazz", ["cool", "moderno", "atemporal"], 1959),
-    ("Herbie Hancock", "Jazz Fusion", ["sofisticado", "experimental"], 1973),
-    ("Outkast", "Hip Hop / Funk", ["criativo", "southern", "clássico"], 2003),
-    ("Lil Nas X", "Pop / Rap", ["irreverente", "moderno", "queer"], 2021),
-    ("Marc Anthony", "Salsa", ["latino", "festa", "voz plena"], 2013),
-    ("Carlos Vives", "Vallenato Pop", ["caribenho", "festa", "praia"], 2017),
-    ("Ricky Martin", "Latin Pop", ["dançante", "latino", "feminino"], 1999),
-    ("Enrique Iglesias", "Latin Pop", ["romântico", "latino", "voz suave"], 2014),
-    ("ROSÉ", "K-Pop / Pop", ["jovem", "moderno", "global"], 2024),
-    ("ATEEZ", "K-Pop", ["jovem", "dançante", "performático"], 2023),
+SOM_LIVRE = [
+    ("Luan Pereira",         "Sertanejo Pop",        ["sofrência", "balada", "modão", "jovem"],      2023, "Som Livre", "hits-br"),
+    ("Marília Mendonça",     "Sertanejo Feminino",   ["dor de cotovelo", "feminino", "verdade", "emoção"], 2017, "Som Livre", "classic-br"),
+    ("Dilsinho",             "Pagode Novo",          ["romântico", "jovem", "swing", "boteco"],      2020, "Som Livre", "hits-br"),
+    ("Zé Neto & Cristiano",  "Sertanejo",            ["festa", "emoção", "sofrência", "boteco"],     2021, "Som Livre", "hits-br"),
+    ("Jota.pê",              "Soul / MPB Moderna",   ["soul", "poético", "intimista", "moderno"],    2023, "Som Livre", "hits-br"),
+    ("Djavan",               "MPB",                  ["romântico", "brasileiro", "sofisticado", "elegante"], 1985, "Som Livre", "classic-br"),
+    ("Melly",                "Pop / MPB",            ["intimista", "jovem", "elegante", "voz suave"], 2022, "Som Livre", "hits-br"),
+    ("Bruna Black",          "R&B / Pop",            ["R&B", "sensual", "feminino", "contemporâneo"], 2023, "Som Livre", "hits-br"),
+    ("Ayla & Julio Cesar",   "Sertanejo",            ["romântico", "moderno", "sertanejo"],          2024, "Som Livre", "hits-br"),
+    ("Silva",                "Indie MPB",            ["sofisticado", "dreamy", "moderno", "intimista"], 2016, "Som Livre", "hits-br"),
+    ("Maiara & Maraisa",     "Sertanejo Feminino",   ["festa", "empoderamento", "dor"],              2020, "Som Livre", "hits-br"),
+    ("Israel & Rodolffo",    "Sertanejo",            ["festa", "boteco", "popular"],                 2021, "Som Livre", "hits-br"),
+    ("Menos É Mais",         "Pagode Novo",          ["jovem", "festa", "amizade", "swing"],         2023, "Som Livre", "hits-br"),
 ]
 
-# Representative real song titles per artist to anchor realism (first few items)
+SONY_INT = [
+    ("Adele",         "Pop Soul",          ["poderoso", "dramático", "soul", "voz plena"],   2015, "Sony Music International (Columbia)", "international"),
+    ("Beyoncé",       "Pop / R&B",         ["poderoso", "feminino", "dance", "icônico"],     2016, "Sony Music International (Columbia)", "international"),
+    ("Harry Styles",  "Pop Rock",          ["moderno", "nostálgico", "elegante", "verão"],   2022, "Sony Music International (Columbia)", "international"),
+    ("The Weeknd",    "Synthwave Pop",     ["80s", "noturno", "retrô", "cinemático"],        2020, "Sony Music International (XO/Republic via Sony pub)", "international"),
+    ("Shakira",       "Latin Pop",         ["dançante", "latino", "feminino", "verão"],      2014, "Sony Music International (Sony Latin)", "international"),
+]
+
+
+# Real-song anchor titles per artist (used for the first tracks of each)
 REAL_SONGS = {
-    "Djavan": ["Oceano", "Flor de Lis", "Faltando um Pedaço", "Pétala", "Lilás", "Samurai", "Capim"],
-    "Chico Buarque": ["Trocando em Miúdos", "O que Será", "Construção", "Apesar de Você", "Roda Viva"],
-    "Gal Costa": ["Aquarela do Brasil", "Festa do Interior", "Chuva de Prata", "Vaca Profana"],
-    "Milton Nascimento": ["Travessia", "Maria, Maria", "Encontros e Despedidas", "Tudo que Você Podia Ser"],
-    "Maria Rita": ["A Festa", "Encontros e Despedidas", "Cara Valente"],
-    "Seu Jorge": ["Carolina", "Mania de Peitão", "Burguesinha", "Tive Razão"],
-    "Vanessa da Mata": ["Ai, Ai, Ai…", "Boa Sorte", "Amado", "Não Me Deixe Só"],
-    "Nando Reis": ["All Star", "Por Onde Andei", "Relicário"],
-    "Tiago Iorc": ["Amei Te Ver", "Coisas Que a Gente Fala", "Masquerade"],
-    "Silva": ["Castelos", "Fica", "Janeiro", "Para o Cafuné Se Tornar Carinho"],
-    "Zeca Pagodinho": ["Deixa a Vida Me Levar", "Camarão que Dorme a Onda Leva", "Verdade"],
-    "Thiaguinho": ["Ousadia e Alegria", "Vamo Beber", "Caraca Muleke"],
-    "Péricles": ["Tão Bem", "Melhor Eu Ir", "Falta Você"],
-    "Arlindo Cruz": ["O Show Tem Que Continuar", "Meu Lugar"],
-    "Dilsinho": ["Péssimo Negócio", "Trovão", "Refém"],
-    "Ivete Sangalo": ["Festa", "Eva", "Sorte Grande", "Céu da Boca"],
-    "Daniela Mercury": ["O Canto da Cidade", "Rapunzel", "Nobre Vagabundo"],
-    "Capital Inicial": ["Natasha", "Fátima", "Primeiros Erros", "Música Urbana"],
-    "Paralamas do Sucesso": ["Lanterna dos Afogados", "Meu Erro", "Lourinha Bombril"],
-    "Titãs": ["Epitáfio", "Flores", "Sonífera Ilha", "Pra Dizer Adeus"],
-    "Skank": ["Vou Deixar", "Pacato Cidadão", "É Uma Partida de Futebol"],
-    "Raul Seixas": ["Maluco Beleza", "Metamorfose Ambulante", "Gita"],
-    "Pitty": ["Admirável Chip Novo", "Na Sua Estante"],
-    "Chitãozinho & Xororó": ["Evidências", "Ainda Ontem Chorei de Saudade", "Página de Amigos"],
-    "Daniel": ["Estou Apaixonado", "A Carta", "Pai"],
-    "Gusttavo Lima": ["Zé do Caroço", "Balada Boa", "Bloqueado", "Milu"],
-    "Henrique & Juliano": ["Flores em Vida", "Vidinha de Balada", "Como é Que a Gente Fica"],
-    "Jorge & Mateus": ["Propaganda", "Logo Eu", "Sosseguei"],
-    "Marília Mendonça": ["Infiel", "Eu Sei de Cor", "Graveto", "Supera"],
-    "Maiara & Maraisa": ["10%", "Medo Bobo", "No Dia do Seu Casamento"],
-    "Zé Neto & Cristiano": ["Notificação Preferida", "Largado às Traças"],
-    "Victor & Leo": ["Borboletas", "Tem Que Ser Você"],
-    "Michel Teló": ["Ai Se Eu Te Pego", "Humilde Residência"],
-    "Luan Santana": ["Eu, Você, O Mar e Ela", "Te Esperando", "Meteoro", "Chuva de Arroz"],
-    "Paula Fernandes": ["Pássaro de Fogo", "Jeito de Mato", "Não Precisa"],
-    "Ludmilla": ["Rainha da Favela", "Verdinha", "Maldivas", "Socadona"],
-    "Luísa Sonza": ["Chico", "Braba", "Cachorrinhas"],
-    "Pabllo Vittar": ["K.O.", "Corpo Sensual", "Combatchy"],
-    "Gloria Groove": ["A Tua Voz", "Vermelho", "Bonekinha"],
-    "Vitor Kley": ["O Sol", "Pupila"],
-    "Melim": ["Meu Abrigo", "Dengo", "Eu Feat. Você"],
-    "Pedro Sampaio": ["Dançarina", "Vai Lá Em Casa Hoje"],
-    "Alok": ["Hear Me Now", "Ocean", "Me and You"],
-    "Adele": ["Rolling in the Deep", "Hello", "Easy on Me", "Someone Like You"],
-    "The Weeknd": ["Blinding Lights", "Starboy", "Save Your Tears"],
-    "Beyoncé": ["Halo", "Formation", "Cuff It", "Love on Top"],
-    "Harry Styles": ["As It Was", "Watermelon Sugar", "Adore You"],
-    "Doja Cat": ["Woman", "Say So", "Kiss Me More"],
-    "Shakira": ["Hips Don't Lie", "Waka Waka", "La Tortura"],
-    "Michael Jackson": ["Billie Jean", "Thriller", "Smooth Criminal"],
-    "Whitney Houston": ["I Will Always Love You", "I Wanna Dance with Somebody"],
+    "Luan Santana": ["Eu, Você, O Mar e Ela", "Te Esperando", "Meteoro", "Chuva de Arroz", "Garotas Não Merecem Chorar", "Morena", "Sogrão Caprichou", "Vagabundo", "Escreve Aí"],
+    "Ludmilla": ["Rainha da Favela", "Verdinha", "Maldivas", "Socadona", "Sou Má", "Rainha dos Gnomos", "Cheguei Pra Causar", "Jogo do Amor", "Cobra Venenosa"],
+    "Pedro Sampaio": ["Dançarina", "Vai Lá Em Casa Hoje", "Chama Ela", "No Chão Novinha", "Galopa", "Tubarão Te Amo", "Sentadinha", "Pode Ficar"],
+    "Zaynara": ["Sonha Comigo", "Me Leva Pro Alpendre", "Desafiando a Lua", "Chamego Bom", "Maré de Amor", "Cedo ou Tarde", "Fim de Tarde"],
+    "Raphaela Santos": ["Nunca Aprendi a Te Perder", "Vulgo Cerveja", "Ciúme Instantâneo", "Bate o Pé", "Senta na Cara Dela", "Conta Pra Mim"],
+    "Panda": ["Gang do Beck", "Favelado Brilhando", "Cruzeiro do Sul", "Ferrari Preta", "Noite em Alphaville", "Dinheiro na Mão"],
+    "Capital Inicial": ["Natasha", "Fátima", "Primeiros Erros", "Música Urbana", "Veraneio Vascaína", "Que País É Este", "Independência", "À Sua Maneira"],
+    "Gusttavo Lima": ["Zé do Caroço", "Balada Boa", "Bloqueado", "Milu", "Desejo Imortal", "Coração Bandido", "Bebi Tanto Que Chorei", "Cem Mil"],
+    "Zé Vaqueiro": ["Letícia", "Facas", "Tem Café", "Saudade de Mim", "Sinto a Sua Falta", "Interior"],
+    "Roberto Carlos": ["Emoções", "Como É Grande o Meu Amor por Você", "Detalhes", "Jesus Cristo", "A Montanha", "Lady Laura", "Outra Vez", "Amigo"],
+    "Dennis DJ": ["Malokera", "Tá OK", "Rebola Novinha", "Faz Amor Como Ninguém", "Apaga a Luz", "Bum Bum Granada"],
+    "Luísa Sonza": ["Chico", "Braba", "Cachorrinhas", "Café da Manhã", "Toma", "Modo Turbo", "Garupa", "Penhasco"],
+    "Marina Sena": ["Por Supuesto", "Dano Sarrada", "Que Tal", "Me Toca", "Olho de Tigre", "Amar É Fome"],
+    "Baco Exu do Blues": ["Bluesman", "Te Amo Disgraça", "Flamingos", "Kanye West da Bahia", "Me Desculpe Juliette", "Prazer, Baco"],
+    "Pabllo Vittar": ["K.O.", "Corpo Sensual", "Combatchy", "Energia Sexual", "Seu Crime", "Buzina", "Zap Zum"],
+
+    "Luan Pereira": ["Baby Me Atende", "Mal Feito", "Coração Cachorro", "Cidade Grande", "Erro Repetido", "Namora Comigo"],
+    "Marília Mendonça": ["Infiel", "Eu Sei de Cor", "Graveto", "Supera", "Ciumeira", "Eu Quero É Rolar", "Esqueça-me Se For Capaz", "Todo Mundo Menos Você"],
+    "Dilsinho": ["Péssimo Negócio", "Trovão", "Refém", "Pouco a Pouco", "Táxi", "Onde Está Você", "Pedaços"],
+    "Zé Neto & Cristiano": ["Notificação Preferida", "Largado às Traças", "Olha Pra Ela", "Status Que Era Pra Ser Nosso", "Casa Que Era Pra Ser Nossa"],
+    "Jota.pê": ["Pode Ser Que Não", "Do Meu Coração Nu", "Chuva", "Esperando Chover", "Flor", "Milhões"],
+    "Djavan": ["Oceano", "Flor de Lis", "Faltando um Pedaço", "Pétala", "Lilás", "Samurai", "Capim", "Sina", "Açaí"],
+    "Melly": ["Nas Nuvens", "Ghost", "Perto do Seu Lado", "Quando Você Passa", "Faz de Conta", "Imagina"],
+    "Bruna Black": ["Camaleão", "Falsa Amizade", "Doses", "Entre Dentes", "Dor Fantasma", "Primeiro"],
+    "Ayla & Julio Cesar": ["De Novo", "Será Meu", "Promessa"],
+    "Silva": ["Castelos", "Fica", "Janeiro", "Para o Cafuné Se Tornar Carinho", "Cordilheira", "Encaixe Perfeito", "Observatório"],
+    "Maiara & Maraisa": ["10%", "Medo Bobo", "No Dia do Seu Casamento", "Bengala e Crochê", "A Culpa É Dele"],
+    "Israel & Rodolffo": ["Batom de Cereja", "Festinha de Rodeio", "Rotina de Hotel", "Tabacaria"],
+    "Menos É Mais": ["Troca de Calçada", "Deixa Alagar", "Esquema Preferido", "Meu Pedaço de Pecado", "Cafuné na Nuca"],
+
+    "Adele": ["Rolling in the Deep", "Hello", "Easy on Me", "Someone Like You", "Set Fire to the Rain", "When We Were Young", "Skyfall", "Chasing Pavements", "Hometown Glory"],
+    "Beyoncé": ["Halo", "Formation", "Cuff It", "Love on Top", "Crazy in Love", "Single Ladies", "Drunk in Love", "7/11", "Alien Superstar"],
+    "Harry Styles": ["As It Was", "Watermelon Sugar", "Adore You", "Sign of the Times", "Late Night Talking", "Golden", "Lights Up", "Satellite", "Music for a Sushi Restaurant"],
+    "The Weeknd": ["Blinding Lights", "Starboy", "Save Your Tears", "Can't Feel My Face", "The Hills", "I Feel It Coming", "Out of Time", "Die for You", "Take My Breath"],
+    "Shakira": ["Hips Don't Lie", "Waka Waka", "La Tortura", "Whenever Wherever", "Loca", "Chantaje", "Me Enamoré", "Objection (Tango)", "TQG"],
 }
+
 
 ARTWORKS = [
     "https://images.unsplash.com/photo-1507838153414-b4b713384a76?w=800",
@@ -253,11 +140,34 @@ ARTWORKS = [
     "https://images.unsplash.com/photo-1491438590914-bc09fcaaf77a?w=800",
 ]
 
+# Preview audio pool — SoundHelix CC-licensed instrumental samples. Known-
+# reliable CDN; files 1-16 are each ~5MB and 240-280s long, so a 15-s cut
+# starting at peak_moment_sec always fits inside the file.
+PREVIEW_POOL = {
+    "default":      "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+    "festa":        "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
+    "romântico":    "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
+    "soul":         "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3",
+    "cinemático":   "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3",
+    "dançante":     "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3",
+    "intimista":    "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3",
+    "urbano":       "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3",
+    "poderoso":     "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3",
+    "noturno":      "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3",
+    "nordestino":   "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-11.mp3",
+    "jovem":        "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-12.mp3",
+    "clássico":     "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-13.mp3",
+    "elegante":     "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-14.mp3",
+    "sensual":      "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-15.mp3",
+    "nostálgico":   "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-16.mp3",
+}
+
+
 MOOD_POOL = [
     "romântico", "melancólico", "alegre", "emocional", "poderoso", "intimista",
     "cinematográfico", "festa", "boteco", "praia", "carnaval", "jovem", "nostálgico",
     "contemporâneo", "elegante", "dançante", "urbano", "minimalista", "orgulho",
-    "verão", "inverno", "cidade", "interior", "atemporal",
+    "verão", "inverno", "cidade", "interior", "atemporal", "sensual", "swing",
 ]
 
 BRAND_CATEGORIES_POOL = [
@@ -267,6 +177,7 @@ BRAND_CATEGORIES_POOL = [
 ]
 
 
+# -----------------------------------------------------------------------------
 def pick_moods(artist_moods):
     base = list(artist_moods)
     extras = random.sample([m for m in MOOD_POOL if m not in base], 2)
@@ -277,38 +188,49 @@ def gen_title(artist, idx):
     songs = REAL_SONGS.get(artist, [])
     if idx < len(songs):
         return songs[idx]
-    # Generate contextually plausible BR title from mood words
     stems_a = [
         "Noite", "Chuva", "Sol", "Verão", "Saudade", "Luz", "Amor", "Rio",
-        "Boteco", "Viagem", "Alma", "Pôr do sol", "Praia", "Fogo", "Coração",
+        "Boteco", "Viagem", "Alma", "Pôr do Sol", "Praia", "Fogo", "Coração",
         "Estrela", "Esperança", "Carnaval", "Interior", "Rua",
     ]
     stems_b = [
-        "de Verão", "de Dezembro", "de Janeiro", "Carioca", "Nordestina",
-        "do Sertão", "da Cidade", "Perdido", "Infinito", "Azul", "Dourado",
-        "Sem Fim", "no Mar", "de Agosto", "de Outono",
+        "de Verão", "Carioca", "Nordestina", "do Sertão", "da Cidade",
+        "Perdido", "Infinito", "Azul", "Dourado", "Sem Fim", "no Mar",
+        "de Agosto", "de Outono", "no Asfalto", "na Madrugada",
     ]
     return f"{random.choice(stems_a)} {random.choice(stems_b)}"
 
 
-def gen_price_brl(era, genre):
-    """BRL pricing — modern/global = pricier, deep catalog = premium."""
-    base = 80_000
-    if "Clássic" in genre or "MPB" in genre:
-        base = 150_000
-    if era >= 2020:
-        base = 210_000
-    if era < 1990:
-        base = 180_000
-    # Add some variance
-    jitter = random.randint(-30_000, 70_000)
-    return max(40_000, base + jitter)
+def gen_price_brl(tier: str):
+    """Pricing por tier claro — não é mais um valor "qualquer"."""
+    if tier == "international":
+        base = random.randint(380_000, 750_000)
+    elif tier == "classic-br":
+        base = random.randint(180_000, 280_000)
+    elif tier == "hits-br":
+        base = random.randint(120_000, 220_000)
+    else:
+        base = random.randint(70_000, 130_000)
+    # Jitter pequeno para evitar números todos idênticos
+    return base + random.randint(-5_000, 5_000)
 
 
-def gen_track(idx: int, artist_tuple, song_idx: int, is_international: bool):
-    artist, genre, moods, era_year = artist_tuple
+def pick_preview(moods):
+    for m in moods:
+        if m in PREVIEW_POOL:
+            return PREVIEW_POOL[m]
+    return PREVIEW_POOL["default"]
+
+
+def gen_track(idx: int, artist_tuple, song_idx: int):
+    artist, genre, moods, era_year, label, tier = artist_tuple
     title = gen_title(artist, song_idx)
-    year = random.randint(max(1975, min(era_year - 6, 2020)), min(2026, max(era_year + 6, 1976)))
+    lo = max(1975, era_year - 6)
+    hi = min(2026, era_year + 8)
+    if hi <= lo:
+        year = era_year
+    else:
+        year = random.randint(lo, hi)
     duration = random.randint(170, 260)
     bpm = random.randint(68, 135)
     energy = round(min(0.98, max(0.3, (bpm - 60) / 100 + random.uniform(-0.1, 0.1))), 2)
@@ -318,10 +240,9 @@ def gen_track(idx: int, artist_tuple, song_idx: int, is_international: bool):
     )
     publisher = (
         "Sony Music Publishing (adm. internacional)"
-        if is_international
+        if tier == "international"
         else "Sony Music Publishing Brasil"
     )
-    label = "Sony Music"
     all_moods = pick_moods(moods)
     brand_cats = random.sample(BRAND_CATEGORIES_POOL, random.randint(2, 4))
     tiktok = random.randint(25, 95)
@@ -329,17 +250,18 @@ def gen_track(idx: int, artist_tuple, song_idx: int, is_international: bool):
     yt = max(0, min(98, 70 + random.randint(-20, 25)))
     delta = random.choice(["+8%", "+14%", "+22%", "+34%", "+48%", "+62%", "+78%", "+94%"])
 
-    sync_ok = random.random() > (0.15 if is_international else 0.03)
+    sync_ok = random.random() > (0.15 if tier == "international" else 0.05)
     clearance = "clear" if sync_ok else "pending"
-    if is_international:
+    if tier == "international":
         territories = ["mundial, exceto Brasil"] if random.random() < 0.3 else ["mundial"]
     else:
         territories = ["mundial"]
 
+    peak = random.randint(32, 110)
     desc_bits = [
         f"{genre} com clima {', '.join(all_moods[:3])}",
         f"faixa de {artist}",
-        f"pico aos {random.randint(30, 110)}s",
+        f"pico aos {peak}s",
     ]
     description = ". ".join(desc_bits).capitalize() + "."
 
@@ -354,21 +276,23 @@ def gen_track(idx: int, artist_tuple, song_idx: int, is_international: bool):
         "energy": energy,
         "bpm": bpm,
         "key": key,
-        "composers": [artist.split("&")[0].strip(), "Co-compositor"],
+        "composers": [artist.split("&")[0].strip()],
         "publisher": publisher,
         "label": label,
+        "tier": tier,
         "has_samples": False,
         "sample_info": None,
         "clearance_status": clearance,
         "territories_available": territories,
         "artwork_url": random.choice(ARTWORKS),
+        "preview_url": pick_preview(all_moods),
         "tiktok_score": tiktok,
         "reels_score": reels,
         "youtube_score": yt,
         "trending_delta": delta,
-        "peak_moment_sec": random.randint(32, 120),
+        "peak_moment_sec": peak,
         "description": description,
-        "base_price_brl": gen_price_brl(year, genre),
+        "base_price_brl": gen_price_brl(tier),
         "brand_categories": brand_cats,
     }
 
@@ -377,25 +301,25 @@ def main():
     tracks = []
     idx = 1
 
-    # Distribute BR tracks evenly across the BR roster to hit ~250.
-    per_br = max(1, 250 // len(BR_ARTISTS))
-    extra_br = 250 - per_br * len(BR_ARTISTS)
-    for a_i, art in enumerate(BR_ARTISTS):
-        n = per_br + (1 if a_i < extra_br else 0)
+    br_roster = SONY_BR + SOM_LIVRE
+    # 250 tracks / 28 artistas ≈ 8.9 each. Distribuir com restos.
+    per_br = 250 // len(br_roster)
+    extras_br = 250 - per_br * len(br_roster)
+    for a_i, art in enumerate(br_roster):
+        n = per_br + (1 if a_i < extras_br else 0)
         for s in range(n):
-            tracks.append(gen_track(idx, art, s, is_international=False))
+            tracks.append(gen_track(idx, art, s))
             idx += 1
 
-    # International: ~1 per artist, add a few more from the biggest names
-    per_int = max(1, 50 // len(INT_ARTISTS))
-    extra_int = 50 - per_int * len(INT_ARTISTS)
-    for a_i, art in enumerate(INT_ARTISTS):
-        n = per_int + (1 if a_i < extra_int else 0)
+    # 50 internacionais / 5 artistas = 10 cada
+    per_int = 50 // len(SONY_INT)
+    extras_int = 50 - per_int * len(SONY_INT)
+    for a_i, art in enumerate(SONY_INT):
+        n = per_int + (1 if a_i < extras_int else 0)
         for s in range(n):
-            tracks.append(gen_track(idx, art, s, is_international=True))
+            tracks.append(gen_track(idx, art, s))
             idx += 1
 
-    # BRIEFINGS — real BR agencies + BR brands
     briefings = [
         {
             "id": "brf_001",
@@ -446,7 +370,7 @@ def main():
             "brief": "Sensual, brasileiro, intimista, voz feminina. 30s.",
             "budget_brl": 720_000,
             "media": "Digital + Redes Sociais",
-            "territory": "Brasil + LatAm",
+            "territory": "Brasil + LATAM",
             "duration_months": 3,
             "exclusivity": "não-exclusivo",
             "status": "urgente",
@@ -460,7 +384,7 @@ def main():
             "brief": "Verão, praia, carioca, descontraído. 15s + 30s.",
             "budget_brl": 1_100_000,
             "media": "TV + OOH + Digital",
-            "territory": "Brasil + Mundial",
+            "territory": "Mundial",
             "duration_months": 6,
             "exclusivity": "não-exclusivo",
             "status": "fechado",
@@ -469,12 +393,12 @@ def main():
         },
         {
             "id": "brf_006",
-            "client": "Suno Agency",
+            "client": "Suno United Creators",
             "project": "Netflix Brasil — Campanha Institucional",
             "brief": "Pop brasileiro, autoral, moderno, diversidade. 60s hero + 15s cuts.",
             "budget_brl": 2_400_000,
             "media": "Streaming + TV + Digital",
-            "territory": "Brasil + LatAm",
+            "territory": "Brasil + LATAM",
             "duration_months": 8,
             "exclusivity": "exclusivo categoria streaming",
             "status": "em-negociação",
@@ -520,6 +444,13 @@ TERRITORY_MULT = {
     "mundial": 1.9,
     "regional-estadual": 0.35,
     "capital-unica": 0.2,
+    # Aliases em inglês para compatibilidade
+    "worldwide": 1.9,
+    "latin-america": 1.35,
+    "north-america": 1.6,
+    "europe": 1.55,
+    "asia-pacific": 1.5,
+    "single-country": 0.6,
 }
 
 MEDIA_MULT = {
@@ -532,6 +463,10 @@ MEDIA_MULT = {
     "streaming": 0.9,
     "game": 0.7,
     "radio": 0.4,
+    # Aliases em inglês
+    "tv": 1.0,
+    "social": 0.4,
+    "in-store": 0.45,
 }
 
 DURATION_MULT = {
@@ -546,6 +481,10 @@ EXCLUSIVITY_MULT = {
     "não-exclusivo": 1.0,
     "exclusivo-categoria": 1.8,
     "totalmente-exclusivo": 3.5,
+    # Aliases em inglês
+    "non-exclusive": 1.0,
+    "category-exclusive": 1.8,
+    "fully-exclusive": 3.5,
 }
 
 
@@ -559,8 +498,8 @@ def get_track(track_id):
     out = Path("/app/backend/catalog.py")
     with out.open("w") as f:
         f.write('"""Catálogo Sync Radar — gerado automaticamente.\n\n')
-        f.write(f'Contém {len(tracks)} faixas: 250 nacionais + 50 internacionais.\n')
-        f.write('Todos os direitos sob Sony Music / Sony Music Publishing (exceto notados).\n"""\n\n')
+        f.write(f'Contém {len(tracks)} faixas: {250} nacionais + {50} internacionais.\n')
+        f.write('Roster STRITO: 15 Sony Music BR + 13 Som Livre + 5 Sony Music International.\n"""\n\n')
         f.write("from typing import List, Dict\n\nCATALOG: List[Dict] = ")
         import pprint
         pprint.pprint(tracks, stream=f, width=120, sort_dicts=False)

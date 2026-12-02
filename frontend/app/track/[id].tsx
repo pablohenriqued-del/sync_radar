@@ -5,41 +5,32 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useRef, useState } from "react";
-import * as Haptics from "expo-haptics";
+import { useState } from "react";
 import {
   ChevronLeft,
-  Play,
-  Pause,
-  DollarSign,
   ShieldCheck,
   AlertTriangle,
   Users,
-  Scissors,
   Building2 as PlatformIcon,
+  Briefcase,
+  CircleDollarSign,
 } from "lucide-react-native";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { Waveform } from "@/src/components/Waveform";
 import { StatusPill } from "@/src/components/StatusPill";
-
-const CUTS: { label: string; sec: number }[] = [
-  { label: "15s", sec: 15 },
-  { label: "30s", sec: 30 },
-  { label: "60s", sec: 60 },
-];
+import { AudioSnippet } from "@/src/components/AudioSnippet";
 
 function formatBRL(n: number) {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
-  return `$${n.toLocaleString()}`;
+  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(2).replace(".", ",")}M`;
+  return `R$ ${n.toLocaleString("pt-BR")}`;
 }
 
 function fmtDuration(s: number) {
@@ -55,47 +46,8 @@ export default function TrackDetail() {
   const router = useRouter();
 
   const track = useQuery({ queryKey: ["track", id], queryFn: () => api.track(id!) });
-
-  const [cut, setCut] = useState(30);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-  const raf = useRef<number | null>(null);
-  const startRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (!playing) {
-      if (raf.current) cancelAnimationFrame(raf.current);
-      return;
-    }
-    startRef.current = performance.now() - progress * cut * 1000;
-    const tick = () => {
-      const elapsed = (performance.now() - startRef.current) / 1000;
-      const p = Math.min(1, elapsed / cut);
-      setProgress(p);
-      if (p >= 1) {
-        setPlaying(false);
-        setProgress(0);
-        return;
-      }
-      raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-    return () => {
-      if (raf.current) cancelAnimationFrame(raf.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, cut]);
-
-  function togglePlay() {
-    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setPlaying((p) => !p);
-  }
-
-  function pickCut(sec: number) {
-    if (Platform.OS !== "web") Haptics.selectionAsync();
-    setCut(sec);
-    setProgress(0);
-  }
 
   if (track.isLoading) {
     return (
@@ -107,7 +59,7 @@ export default function TrackDetail() {
   if (!track.data) {
     return (
       <View style={[styles.center, { backgroundColor: colors.surface }]}>
-        <Text style={{ color: colors.muted }}>Track not found</Text>
+        <Text style={{ color: colors.muted }}>Faixa não encontrada</Text>
       </View>
     );
   }
@@ -116,7 +68,7 @@ export default function TrackDetail() {
   return (
     <View style={[styles.root, { backgroundColor: colors.surface }]} testID={`track-${t.id}`}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 140 }}
+        contentContainerStyle={{ paddingBottom: 150 }}
         showsVerticalScrollIndicator={false}
       >
         {/* Artwork hero */}
@@ -150,7 +102,10 @@ export default function TrackDetail() {
             <Text style={[styles.title, { color: colors.onSurface }]} numberOfLines={2}>
               {t.title}
             </Text>
-            <Text style={[styles.artist, { color: colors.muted }]}>{t.artist}</Text>
+            <Text style={[styles.artist, { color: colors.muted }]}>
+              {t.artist}
+              {t.label ? ` · ${t.label}` : ""}
+            </Text>
           </View>
         </View>
 
@@ -159,7 +114,7 @@ export default function TrackDetail() {
           <Text style={[styles.desc, { color: colors.onSurfaceTertiary }]}>{t.description}</Text>
         </View>
 
-        {/* Waveform + player */}
+        {/* Waveform + REAL audio player */}
         <View
           style={[
             styles.playerWrap,
@@ -176,70 +131,22 @@ export default function TrackDetail() {
               totalSec={t.duration_sec}
             />
           </View>
-          <View style={styles.playerControls}>
-            <View style={styles.timeCol}>
-              <Text style={[styles.timeVal, { color: colors.onSurface }]}>
-                {fmtDuration(Math.floor(progress * cut))}
-              </Text>
-              <Text style={[styles.timeLbl, { color: colors.muted }]}>
-                / {fmtDuration(cut)}
-              </Text>
-            </View>
-            <TouchableOpacity
-              testID="play-toggle"
-              onPress={togglePlay}
-              activeOpacity={0.85}
-              style={[styles.playBtn, { backgroundColor: colors.brandPrimary }]}
-            >
-              {playing ? (
-                <Pause color={colors.onBrandPrimary} size={22} strokeWidth={2.2} />
-              ) : (
-                <Play color={colors.onBrandPrimary} size={22} strokeWidth={2.2} fill={colors.onBrandPrimary} />
-              )}
-            </TouchableOpacity>
-            <View style={styles.bpmCol}>
-              <Text style={[styles.bpmVal, { color: colors.onSurface }]}>{t.bpm}</Text>
-              <Text style={[styles.bpmLbl, { color: colors.muted }]}>BPM · {t.key}</Text>
-            </View>
-          </View>
+          <AudioSnippet
+            uri={t.preview_url}
+            peakSec={t.peak_moment_sec}
+            snippetSec={15}
+            onProgress={(p) => {
+              setPlaying(p > 0);
+              setProgress(p);
+            }}
+          />
 
-          {/* Auto-cut */}
-          <View style={styles.cutHeader}>
-            <Scissors color={colors.muted} size={13} strokeWidth={2} />
-            <Text style={[styles.cutHeaderTxt, { color: colors.muted }]}>
-              AUTO-CUT · Peak @ {fmtDuration(t.peak_moment_sec)}
-            </Text>
-          </View>
-          <View style={styles.cutRow}>
-            {CUTS.map((c) => {
-              const active = cut === c.sec;
-              return (
-                <TouchableOpacity
-                  key={c.sec}
-                  testID={`cut-${c.sec}`}
-                  onPress={() => pickCut(c.sec)}
-                  activeOpacity={0.85}
-                  style={[
-                    styles.cutPill,
-                    {
-                      backgroundColor: active ? colors.brandPrimary : colors.brandTertiary,
-                      borderColor: active ? colors.brandPrimary : "transparent",
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: active ? colors.onBrandPrimary : colors.onBrandTertiary,
-                      fontWeight: "800",
-                      fontSize: 14,
-                      letterSpacing: 0.4,
-                    }}
-                  >
-                    {c.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          {/* Specs row */}
+          <View style={styles.specsRow}>
+            <SpecCell label="BPM" value={String(t.bpm)} />
+            <SpecCell label="TOM" value={t.key} />
+            <SpecCell label="DURAÇÃO" value={fmtDuration(t.duration_sec)} />
+            <SpecCell label="PICO" value={`${t.peak_moment_sec}s`} />
           </View>
         </View>
 
@@ -260,7 +167,9 @@ export default function TrackDetail() {
 
         {/* Rights & clearance */}
         <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xxl }}>
-          <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Rights & Clearance</Text>
+          <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>
+            Direitos & Clearance
+          </Text>
         </View>
 
         <View
@@ -271,13 +180,13 @@ export default function TrackDetail() {
         >
           <RightsRow
             icon={<Users color={colors.muted} size={16} strokeWidth={2} />}
-            label="Composers"
+            label="Compositores"
             value={t.composers.join(", ")}
           />
           <Divider />
           <RightsRow
             icon={<PlatformIcon color={colors.muted} size={16} strokeWidth={2} />}
-            label="Publisher"
+            label="Editora"
             value={t.publisher}
           />
           <Divider />
@@ -289,36 +198,40 @@ export default function TrackDetail() {
                 <ShieldCheck color={colors.success} size={16} strokeWidth={2} />
               )
             }
-            label="Samples"
-            value={t.has_samples ? t.sample_info ?? "Contains samples" : "No samples — 100% original"}
+            label="Samples / interpolações"
+            value={
+              t.has_samples
+                ? t.sample_info ?? "Contém samples"
+                : "Sem samples — 100% original"
+            }
           />
           <Divider />
           <RightsRow
             icon={<ShieldCheck color={colors.success} size={16} strokeWidth={2} />}
-            label="Territories"
+            label="Territórios disponíveis"
             value={t.territories_available.join(", ")}
           />
           <Divider />
           <RightsRow
-            icon={<DollarSign color={colors.brandPrimary} size={16} strokeWidth={2} />}
-            label="Base sync fee"
+            icon={<CircleDollarSign color={colors.brandPrimary} size={16} strokeWidth={2} />}
+            label="Fee base de sync"
             value={formatBRL(t.base_price_brl)}
           />
         </View>
 
         {/* Trend snapshot */}
         <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xxl }}>
-          <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Cultural signal</Text>
+          <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Sinal cultural</Text>
         </View>
         <View style={styles.signalRow}>
           <SignalCell label="TikTok" value={t.tiktok_score} />
           <SignalCell label="Reels" value={t.reels_score} />
           <SignalCell label="Shorts" value={t.youtube_score} />
-          <SignalCell label="Delta" text={t.trending_delta} accentColor={colors.success} />
+          <SignalCell label="Tendência" text={t.trending_delta} accentColor={colors.success} />
         </View>
       </ScrollView>
 
-      {/* Sticky footer CTAs */}
+      {/* Sticky footer CTA — "Adicionar ao Deal" (único caminho novo) */}
       <View
         style={[
           styles.footer,
@@ -330,25 +243,29 @@ export default function TrackDetail() {
         ]}
       >
         <TouchableOpacity
-          testID="open-pitch"
-          onPress={() => router.push(`/pitch/${t.id}`)}
-          activeOpacity={0.85}
-          style={[styles.pitchBtn, { borderColor: colors.border, backgroundColor: colors.surfaceSecondary }]}
-        >
-          <Text style={[styles.pitchTxt, { color: colors.onSurface }]}>✉︎ Pitch</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="open-calculator"
-          onPress={() => router.push(`/calculator/${t.id}?cut=${cut}`)}
+          testID="add-to-deal"
+          onPress={() => router.push(`/deal-picker/${t.id}`)}
           activeOpacity={0.88}
           style={[styles.ctaBtn, { backgroundColor: colors.brandPrimary }]}
         >
+          <Briefcase color={colors.onBrandPrimary} size={18} strokeWidth={2.2} />
           <Text style={[styles.ctaTxt, { color: colors.onBrandPrimary }]}>
-            Generate license quote
+            Adicionar ao Deal
           </Text>
-          <DollarSign color={colors.onBrandPrimary} size={18} strokeWidth={2.2} />
         </TouchableOpacity>
       </View>
+    </View>
+  );
+}
+
+function SpecCell({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={[styles.specLbl, { color: colors.muted }]}>{label}</Text>
+      <Text style={[styles.specVal, { color: colors.onSurface }]} numberOfLines={1}>
+        {value}
+      </Text>
     </View>
   );
 }
@@ -399,12 +316,7 @@ function SignalCell({
       ]}
     >
       <Text style={[styles.signalLbl, { color: colors.muted }]}>{label.toUpperCase()}</Text>
-      <Text
-        style={[
-          styles.signalVal,
-          { color: accentColor ?? colors.onSurface },
-        ]}
-      >
+      <Text style={[styles.signalVal, { color: accentColor ?? colors.onSurface }]}>
         {text ?? value}
       </Text>
     </View>
@@ -448,41 +360,17 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   wfRow: { marginBottom: spacing.md },
-  playerControls: {
+
+  specsRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: spacing.sm,
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(255,255,255,0.06)",
+    gap: spacing.sm,
   },
-  timeCol: { flex: 1 },
-  timeVal: { fontSize: 24, fontWeight: "700", letterSpacing: -0.6 },
-  timeLbl: { fontSize: 11, fontWeight: "600", marginTop: 2 },
-  bpmCol: { flex: 1, alignItems: "flex-end" },
-  bpmVal: { fontSize: 24, fontWeight: "700", letterSpacing: -0.6 },
-  bpmLbl: { fontSize: 11, fontWeight: "600", marginTop: 2 },
-  playBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  cutHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: spacing.xl,
-    marginBottom: spacing.md,
-  },
-  cutHeaderTxt: { fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
-  cutRow: { flexDirection: "row", gap: spacing.sm },
-  cutPill: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    alignItems: "center",
-  },
+  specLbl: { fontSize: 9, fontWeight: "800", letterSpacing: 1.2, marginBottom: 4 },
+  specVal: { fontSize: 14, fontWeight: "700" },
 
   tagsRow: {
     flexDirection: "row",
@@ -541,26 +429,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    gap: spacing.sm,
   },
-  pitchBtn: {
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  pitchTxt: { fontSize: 13, fontWeight: "700", letterSpacing: 0.3 },
   ctaBtn: {
-    flex: 1,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     paddingVertical: 14,
     borderRadius: radius.pill,
-    gap: 8,
+    gap: 10,
   },
-  ctaTxt: { fontSize: 15, fontWeight: "700", letterSpacing: 0.3 },
+  ctaTxt: { fontSize: 15, fontWeight: "800", letterSpacing: 0.3 },
 });

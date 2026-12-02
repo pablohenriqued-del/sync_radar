@@ -4,75 +4,85 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  TextInput,
   ActivityIndicator,
   Platform,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { ChevronLeft, CheckCircle2 } from "lucide-react-native";
+import { ChevronLeft, CheckCircle2, Save } from "lucide-react-native";
 
 import { api, LicenseQuote } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 
 const TERRITORIES = [
-  { id: "worldwide", label: "Worldwide" },
-  { id: "north-america", label: "N. America" },
-  { id: "europe", label: "Europe" },
-  { id: "latin-america", label: "LATAM" },
-  { id: "asia-pacific", label: "APAC" },
-  { id: "single-country", label: "Single country" },
+  { id: "brasil", label: "Brasil" },
+  { id: "brasil-lusofonia", label: "Brasil + Lusofonia" },
+  { id: "latam", label: "LATAM" },
+  { id: "mundial", label: "Mundial" },
 ] as const;
 
 const MEDIAS = [
-  { id: "tv", label: "TV" },
-  { id: "cinema", label: "Cinema" },
+  { id: "tv-aberta", label: "TV Aberta" },
+  { id: "tv-fechada", label: "TV Fechada" },
   { id: "digital", label: "Digital" },
-  { id: "social", label: "Social" },
+  { id: "redes-sociais", label: "Redes Sociais" },
+  { id: "cinema", label: "Cinema" },
+  { id: "ooh", label: "OOH" },
   { id: "streaming", label: "Streaming" },
-  { id: "in-store", label: "In-store" },
   { id: "game", label: "Game" },
+  { id: "radio", label: "Rádio" },
 ] as const;
 
 const DURATIONS = [
-  { m: 3, label: "3mo" },
-  { m: 6, label: "6mo" },
-  { m: 12, label: "1yr" },
-  { m: 24, label: "2yr" },
-  { m: 60, label: "5yr" },
+  { m: 3, label: "3 meses" },
+  { m: 6, label: "6 meses" },
+  { m: 12, label: "1 ano" },
+  { m: 24, label: "2 anos" },
+  { m: 60, label: "5 anos" },
 ] as const;
 
 const EXCLUSIVITIES = [
-  { id: "non-exclusive", label: "Non-exclusive" },
-  { id: "category-exclusive", label: "Category" },
-  { id: "fully-exclusive", label: "Fully exclusive" },
+  { id: "não-exclusivo", label: "Não-exclusivo" },
+  { id: "exclusivo-categoria", label: "Exclusivo por categoria" },
+  { id: "totalmente-exclusivo", label: "Totalmente exclusivo" },
 ] as const;
 
-function formatUSD(n: number) {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
-  return `$${n.toLocaleString()}`;
+function formatBRL(n: number) {
+  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(2).replace(".", ",")}M`;
+  if (n >= 1_000) return `R$ ${(n / 1_000).toFixed(0)}k`;
+  return `R$ ${n.toLocaleString("pt-BR")}`;
 }
 
 export default function LicenseCalculator() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, dealId } = useLocalSearchParams<{ id: string; dealId?: string }>();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const router = useRouter();
 
   const track = useQuery({ queryKey: ["track", id], queryFn: () => api.track(id!) });
+  const deal = useQuery({
+    queryKey: ["deal", dealId],
+    queryFn: () => api.deal(dealId!),
+    enabled: !!dealId,
+  });
 
-  const [territory, setTerritory] = useState<(typeof TERRITORIES)[number]["id"]>("worldwide");
-  const [media, setMedia] = useState<(typeof MEDIAS)[number]["id"]>("digital");
+  const [territory, setTerritory] = useState<string>("brasil");
+  const [media, setMedia] = useState<string>("digital");
   const [duration, setDuration] = useState<number>(12);
-  const [exclusivity, setExclusivity] =
-    useState<(typeof EXCLUSIVITIES)[number]["id"]>("non-exclusive");
+  const [exclusivity, setExclusivity] = useState<string>("não-exclusivo");
 
   const [quote, setQuote] = useState<LicenseQuote | null>(null);
   const [loadingQuote, setLoadingQuote] = useState(false);
-  const [finalized, setFinalized] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [optionLabel, setOptionLabel] = useState("Opção 1");
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     if (!id) return;
@@ -89,6 +99,7 @@ export default function LicenseCalculator() {
       .then((q) => {
         if (!cancelled) setQuote(q);
       })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setLoadingQuote(false);
       });
@@ -97,9 +108,52 @@ export default function LicenseCalculator() {
     };
   }, [id, territory, media, duration, exclusivity]);
 
+  // Pré-popula com a próxima opção disponível quando há um deal
+  useEffect(() => {
+    if (!deal.data || !id) return;
+    const existing = (deal.data.saved_quotes || []).filter((q) => q.track_id === id);
+    setOptionLabel(`Opção ${existing.length + 1}`);
+  }, [deal.data, id]);
+
   function change<T>(setter: (v: T) => void, val: T) {
     if (Platform.OS !== "web") Haptics.selectionAsync();
     setter(val);
+  }
+
+  async function saveAsOption() {
+    if (!quote || !id) return;
+    if (!dealId) {
+      Alert.alert(
+        "Sem deal selecionado",
+        "Esta cotação precisa ser anexada a um deal. Volte e selecione um deal antes de salvar.",
+      );
+      return;
+    }
+    if (Platform.OS !== "web")
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setSaving(true);
+    try {
+      await api.saveQuoteToDeal(dealId, {
+        track_id: id,
+        option_label: optionLabel.trim() || "Opção",
+        territory,
+        media,
+        duration_months: duration,
+        exclusivity,
+        low_brl: quote.low_brl,
+        mid_brl: quote.mid_brl,
+        high_brl: quote.high_brl,
+        note: note.trim() || null,
+      });
+      setSaved(true);
+      setTimeout(() => {
+        router.replace(`/deal/${dealId}`);
+      }, 900);
+    } catch (e) {
+      Alert.alert("Não foi possível salvar", String((e as Error).message ?? e));
+    } finally {
+      setSaving(false);
+    }
   }
 
   const t = track.data;
@@ -116,18 +170,20 @@ export default function LicenseCalculator() {
           <ChevronLeft color={colors.onSurface} size={22} strokeWidth={2} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>LICENSE CALCULATOR</Text>
+          <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>LICENSE QUOTE</Text>
           <Text style={[styles.title, { color: colors.onSurface }]} numberOfLines={1}>
             {t?.title ?? "…"}
           </Text>
+          {!!deal.data && (
+            <Text style={[styles.sub, { color: colors.muted }]} numberOfLines={1}>
+              Deal: {deal.data.project}
+            </Text>
+          )}
         </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={{
-          paddingBottom: 200,
-          paddingHorizontal: spacing.lg,
-        }}
+        contentContainerStyle={{ paddingBottom: 220, paddingHorizontal: spacing.lg }}
         showsVerticalScrollIndicator={false}
       >
         {/* Big price */}
@@ -137,38 +193,38 @@ export default function LicenseCalculator() {
             { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.priceLbl, { color: colors.muted }]}>ESTIMATED SYNC FEE</Text>
+          <Text style={[styles.priceLbl, { color: colors.muted }]}>FEE ESTIMADO</Text>
           {loadingQuote || !quote ? (
             <ActivityIndicator color={colors.brandPrimary} style={{ marginTop: spacing.md }} />
           ) : (
             <>
               <Text style={[styles.priceBig, { color: colors.onSurface }]}>
-                {formatUSD(quote.mid_usd)}
+                {formatBRL(quote.mid_brl)}
               </Text>
               <Text style={[styles.priceRange, { color: colors.muted }]}>
-                Range: {formatUSD(quote.low_usd)} – {formatUSD(quote.high_usd)}
+                Faixa: {formatBRL(quote.low_brl)} – {formatBRL(quote.high_brl)}
               </Text>
               <View style={styles.multRow}>
                 <View style={styles.multCell}>
-                  <Text style={[styles.multLbl, { color: colors.muted }]}>TERRITORY</Text>
+                  <Text style={[styles.multLbl, { color: colors.muted }]}>TERRITÓRIO</Text>
                   <Text style={[styles.multVal, { color: colors.onSurface }]}>
                     ×{quote.breakdown.territory.toFixed(2)}
                   </Text>
                 </View>
                 <View style={styles.multCell}>
-                  <Text style={[styles.multLbl, { color: colors.muted }]}>MEDIA</Text>
+                  <Text style={[styles.multLbl, { color: colors.muted }]}>MÍDIA</Text>
                   <Text style={[styles.multVal, { color: colors.onSurface }]}>
                     ×{quote.breakdown.media.toFixed(2)}
                   </Text>
                 </View>
                 <View style={styles.multCell}>
-                  <Text style={[styles.multLbl, { color: colors.muted }]}>TERM</Text>
+                  <Text style={[styles.multLbl, { color: colors.muted }]}>PRAZO</Text>
                   <Text style={[styles.multVal, { color: colors.onSurface }]}>
                     ×{quote.breakdown.duration.toFixed(2)}
                   </Text>
                 </View>
                 <View style={styles.multCell}>
-                  <Text style={[styles.multLbl, { color: colors.muted }]}>EXCLU.</Text>
+                  <Text style={[styles.multLbl, { color: colors.muted }]}>EXCLUS.</Text>
                   <Text style={[styles.multVal, { color: colors.onSurface }]}>
                     ×{quote.breakdown.exclusivity.toFixed(2)}
                   </Text>
@@ -178,8 +234,7 @@ export default function LicenseCalculator() {
           )}
         </View>
 
-        {/* Territory */}
-        <Group label="Territory">
+        <Group label="Território">
           <ChipRow
             options={TERRITORIES}
             selected={territory}
@@ -188,8 +243,7 @@ export default function LicenseCalculator() {
           />
         </Group>
 
-        {/* Media */}
-        <Group label="Media">
+        <Group label="Mídia">
           <ChipRow
             options={MEDIAS}
             selected={media}
@@ -198,8 +252,7 @@ export default function LicenseCalculator() {
           />
         </Group>
 
-        {/* Duration segmented */}
-        <Group label="Duration">
+        <Group label="Prazo">
           <View style={styles.segWrap}>
             {DURATIONS.map((d) => {
               const active = d.m === duration;
@@ -232,8 +285,7 @@ export default function LicenseCalculator() {
           </View>
         </Group>
 
-        {/* Exclusivity */}
-        <Group label="Exclusivity">
+        <Group label="Exclusividade">
           <View style={styles.segWrap}>
             {EXCLUSIVITIES.map((e) => {
               const active = e.id === exclusivity;
@@ -265,6 +317,32 @@ export default function LicenseCalculator() {
             })}
           </View>
         </Group>
+
+        {/* Save as option form */}
+        <Group label="Salvar esta proposta para o cliente">
+          <TextInput
+            value={optionLabel}
+            onChangeText={setOptionLabel}
+            placeholder="Ex: Opção 1 — mais em conta"
+            placeholderTextColor={colors.muted}
+            style={[
+              styles.input,
+              { color: colors.onSurface, backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+            ]}
+          />
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Observação opcional para o cliente"
+            placeholderTextColor={colors.muted}
+            multiline
+            style={[
+              styles.input,
+              styles.multi,
+              { color: colors.onSurface, backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+            ]}
+          />
+        </Group>
       </ScrollView>
 
       {/* Sticky glass footer */}
@@ -273,32 +351,35 @@ export default function LicenseCalculator() {
         <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(3,3,3,0.6)" }} />
         <View style={styles.footerInner}>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.footLbl, { color: colors.muted }]}>QUOTE</Text>
+            <Text style={[styles.footLbl, { color: colors.muted }]}>COTAÇÃO</Text>
             <Text style={[styles.footVal, { color: colors.onSurface }]}>
-              {quote ? formatUSD(quote.mid_usd) : "…"}
+              {quote ? formatBRL(quote.mid_brl) : "…"}
             </Text>
           </View>
           <TouchableOpacity
-            testID="finalize-deal"
-            onPress={() => {
-              if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              setFinalized(true);
-              setTimeout(() => setFinalized(false), 2400);
-            }}
+            testID="save-quote"
+            onPress={saveAsOption}
+            disabled={saving || !quote}
             activeOpacity={0.88}
-            style={[styles.finalize, { backgroundColor: colors.brandPrimary }]}
+            style={[
+              styles.finalize,
+              { backgroundColor: saved ? colors.success : colors.brandPrimary, opacity: saving ? 0.7 : 1 },
+            ]}
           >
-            {finalized ? (
+            {saving ? (
+              <ActivityIndicator color={colors.onBrandPrimary} />
+            ) : saved ? (
               <>
                 <CheckCircle2 color={colors.onBrandPrimary} size={18} strokeWidth={2.2} />
-                <Text style={[styles.finalizeTxt, { color: colors.onBrandPrimary }]}>
-                  Quote sent
-                </Text>
+                <Text style={[styles.finalizeTxt, { color: colors.onBrandPrimary }]}>Salvo!</Text>
               </>
             ) : (
-              <Text style={[styles.finalizeTxt, { color: colors.onBrandPrimary }]}>
-                Finalize deal
-              </Text>
+              <>
+                <Save color={colors.onBrandPrimary} size={16} strokeWidth={2.2} />
+                <Text style={[styles.finalizeTxt, { color: colors.onBrandPrimary }]}>
+                  {dealId ? "Salvar como opção" : "Precisa de deal"}
+                </Text>
+              </>
             )}
           </TouchableOpacity>
         </View>
@@ -389,6 +470,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
   title: { fontSize: 20, fontWeight: "700", letterSpacing: -0.4 },
+  sub: { fontSize: 12, marginTop: 2 },
 
   priceCard: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -397,18 +479,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   priceLbl: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
-  priceBig: {
-    fontSize: 48,
-    fontWeight: "700",
-    letterSpacing: -1.6,
-    marginTop: spacing.sm,
-  },
+  priceBig: { fontSize: 44, fontWeight: "700", letterSpacing: -1.4, marginTop: spacing.sm },
   priceRange: { fontSize: 13, marginTop: 4 },
-  multRow: {
-    flexDirection: "row",
-    marginTop: spacing.xl,
-    gap: spacing.md,
-  },
+  multRow: { flexDirection: "row", marginTop: spacing.xl, gap: spacing.md },
   multCell: { flex: 1 },
   multLbl: { fontSize: 9, fontWeight: "800", letterSpacing: 1.2, marginBottom: 2 },
   multVal: { fontSize: 14, fontWeight: "700" },
@@ -428,6 +501,15 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
   },
+
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    fontSize: 14,
+    marginBottom: 8,
+  },
+  multi: { minHeight: 70, textAlignVertical: "top" },
 
   footer: {
     position: "absolute",
@@ -451,9 +533,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingVertical: 14,
     borderRadius: 999,
   },
-  finalizeTxt: { fontSize: 14, fontWeight: "800", letterSpacing: 0.3 },
+  finalizeTxt: { fontSize: 13, fontWeight: "800", letterSpacing: 0.3 },
 });

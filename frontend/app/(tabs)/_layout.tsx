@@ -56,7 +56,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="briefings"
         options={{
-          title: "Briefings",
+          title: "Deals",
           tabBarIcon: ({ color, size }) => (
             <Inbox color={color} size={size ?? 22} strokeWidth={1.8} />
           ),

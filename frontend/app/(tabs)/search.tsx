@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useState } from "react";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
@@ -31,6 +31,7 @@ export default function VibeSearch() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const router = useRouter();
+  const { dealId } = useLocalSearchParams<{ dealId?: string }>();
 
   const [brief, setBrief] = useState("");
   const [loading, setLoading] = useState(false);
@@ -73,6 +74,14 @@ export default function VibeSearch() {
           </View>
           <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>VIBE SEARCH · AI</Text>
         </View>
+
+        {!!dealId && (
+          <View style={[styles.dealBanner, { backgroundColor: colors.brandTertiary, borderColor: colors.brandPrimary }]}>
+            <Text style={[styles.dealBannerTxt, { color: colors.brandPrimary }]}>
+              Faixas selecionadas aqui serão adicionadas ao seu deal automaticamente.
+            </Text>
+          </View>
+        )}
 
         <Text style={[styles.hero, { color: colors.onSurface }]}>
           Descreva a cena.{"\n"}
@@ -170,7 +179,7 @@ export default function VibeSearch() {
             </Text>
             <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
               {result.matches.map((m, idx) => (
-                <MatchCard key={m.track_id} match={m} rank={idx + 1} />
+                <MatchCard key={m.track_id} match={m} rank={idx + 1} dealId={dealId} />
               ))}
             </View>
 
@@ -195,24 +204,45 @@ export default function VibeSearch() {
 function MatchCard({
   match,
   rank,
+  dealId,
 }: {
   match: { track_id: string; confidence: number; reasons: string[]; hook_moment_sec: number };
   rank: number;
+  dealId?: string;
 }) {
   const { colors } = useTheme();
   const router = useRouter();
   const trackQuery = useTrackLite(match.track_id);
   const pct = Math.min(98, Math.max(0, match.confidence));
   const barPct = pct; // scale 0-100 for visual honesty
+  const [adding, setAdding] = useState(false);
+
+  async function handlePress() {
+    if (!dealId) {
+      router.push(`/track/${match.track_id}`);
+      return;
+    }
+    // Direct-add flow when user came from a deal
+    try {
+      setAdding(true);
+      await api.addTrackToDeal(dealId, match.track_id);
+      router.replace(`/deal/${dealId}`);
+    } catch {
+      router.push(`/track/${match.track_id}`);
+    } finally {
+      setAdding(false);
+    }
+  }
 
   return (
     <TouchableOpacity
       testID={`match-${match.track_id}`}
-      onPress={() => router.push(`/track/${match.track_id}`)}
+      onPress={handlePress}
       activeOpacity={0.85}
+      disabled={adding}
       style={[
         styles.matchCard,
-        { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+        { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, opacity: adding ? 0.6 : 1 },
       ]}
     >
       <View style={styles.matchTop}>
@@ -297,6 +327,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
+  dealBanner: {
+    marginTop: spacing.md,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  dealBannerTxt: { fontSize: 12, fontWeight: "700", letterSpacing: 0.3 },
   hero: {
     fontSize: 34,
     fontWeight: "700",

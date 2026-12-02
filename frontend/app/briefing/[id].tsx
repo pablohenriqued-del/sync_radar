@@ -20,9 +20,9 @@ import { useTheme, spacing, radius } from "@/src/theme";
 import { StatusPill } from "@/src/components/StatusPill";
 
 function formatBRL(n: number) {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n}`;
+  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(2).replace(".", ",")}M`;
+  if (n >= 1_000) return `R$ ${(n / 1_000).toFixed(0)}k`;
+  return `R$ ${n.toLocaleString("pt-BR")}`;
 }
 
 export default function BriefingDetail() {
@@ -99,17 +99,17 @@ export default function BriefingDetail() {
           />
           <MetaCard
             icon={<MapPin color={colors.muted} size={16} strokeWidth={2} />}
-            label="Territory"
+            label="Território"
             value={b.territory}
           />
           <MetaCard
             icon={<Clock color={colors.muted} size={16} strokeWidth={2} />}
-            label="Term"
-            value={`${b.duration_months} months`}
+            label="Prazo"
+            value={`${b.duration_months} meses`}
           />
           <MetaCard
             icon={<Lock color={colors.muted} size={16} strokeWidth={2} />}
-            label="Exclusivity"
+            label="Exclusividade"
             value={b.exclusivity}
           />
         </View>
@@ -128,7 +128,7 @@ export default function BriefingDetail() {
               <>
                 <Users2 color={colors.onBrandPrimary} size={18} strokeWidth={2.2} />
                 <Text style={[styles.dealTxt, { color: colors.onBrandPrimary }]}>
-                  Create shareable Deal Room
+                  Criar Deal Room compartilhável
                 </Text>
               </>
             )}
@@ -137,13 +137,13 @@ export default function BriefingDetail() {
 
         <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xxl }}>
           <Text style={[styles.sectionEyebrow, { color: colors.brandPrimary }]}>
-            AI CURATED
+            CURADORIA POR IA
           </Text>
           <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>
-            Recommended tracks
+            Faixas recomendadas
           </Text>
           <Text style={[styles.sectionSub, { color: colors.muted }]}>
-            {b.tracks?.length ?? 0} matches from the Sony catalog
+            {b.tracks?.length ?? 0} matches do catálogo Sony Music
           </Text>
         </View>
 

@@ -1,50 +1,40 @@
-# Sync Radar — Test Context (7-item overhaul)
+# Sync Radar — Contexto do teste (Workflow + Tiers + Roster + UI/UX pt-BR)
 
-## User Problem Statement
-Múltiplas mudanças solicitadas:
-1. Remover bolinha vermelha do logo; dar mais destaque ao nome "Sync Radar" que à tagline
-2. Mover Showcase + Docs + Clearance da Home para uma nova 5ª aba "Business"
-3. App 100% em pt-BR, valores em R$ (BRL), catálogo com artistas reais Sony Music Brasil + Som Livre, preferindo faixas BR
-4. Vibe Search deve mostrar faixas ranqueadas por % acurácia (desc) com motivo visível
-5. Acurácia máxima = 80% (cap no backend)
-6. Docs devem ter apenas Sony Music + Som Livre (sem Universal/Warner/BMG)
-7. Refinar visual mantendo cores Sony
+## Problem Statement
+8 alterações solicitadas pelo usuário:
 
-## Backend changes
-- `/app/backend/catalog.py`: reescrito com 36 artistas reais Sony/Som Livre (Djavan, Anitta, IZA, Marília, Luan, Gusttavo, Thiaguinho, Alok, Melim, Ivete, Legião Urbana, etc.), preços em `base_price_brl` (R$), briefings com clientes BR (Ogilvy SP, AlmapBBDO, DM9, Africa, Globo, Suno) e status PT ("urgente", "em-negociação", "shortlist", "fechado")
-- `/app/backend/server.py`: VibeMatch confidence hard-capped a 80%, prompt em PT com preferência BR, LicenseQuote em BRL, dashboard em `pipeline_value_brl`, pitch_email em PT
-- `/app/backend/docs.py`: BRANDS reduzido a `sony` + `somlivre` apenas
+1. **Track detail em PT-BR**: todas as informações da tela de detalhe da faixa precisam estar em português.
+2. **License Quote em PT-BR e funcional**: tela da calculadora + fluxo de salvar a cotação. Territórios principais: Brasil, LATAM, Mundial (a lista completa segue aceita no backend: brasil, brasil-lusofonia, latam, mundial, regional-estadual, capital-unica, worldwide, etc).
+3. **Workflow novo**: após escolher a faixa, o usuário escolhe se ela entra em um deal existente ou cria um novo deal (podendo também criar deal diretamente no Deal Pipeline). Só após preencher o deal é que aparecem as opções de License Quote + Pitch.
+4. **License Quote salva como opção**: depois de ajustar as opções, um botão "Salvar como opção" grava a cotação no deal (pode salvar múltiplas). O deal detail mostra as opções salvas por faixa.
+5. **Pitch com documentos executivos**: antes do e-mail, o usuário gera documentos executivos (one-pager da faixa + resumo do deal). Depois o e-mail de pitch referencia esses anexos.
+6. **Tiers de preço**: `base_price_brl` reflete tiers (Classic BR, Hits atuais BR, Internacional). Mais realista.
+7. **Preview de áudio**: player real tocando trecho de 15s começando no `peak_moment_sec`, usando bibliotecas de áudio grátis mapeadas por mood.
+8. **Catálogo com casting STRITO Sony/Som Livre**: somente os 33 artistas listados pelo usuário (15 Sony BR + 13 Som Livre + 5 Sony Internacional). Ninguém mais.
 
-## Frontend changes
-- `/app/frontend/app/(tabs)/_layout.tsx`: 5 tabs (Radar, Vibe, Briefings, Trends, Business)
-- `/app/frontend/app/(tabs)/business.tsx`: nova tela com 4 cards (Executive Showcase vermelho destaque, Business Case, Clearance Portal, Brand Studio)
-- `/app/frontend/app/(tabs)/index.tsx`: removidos CTAs Showcase/Docs/Clearance; novo hero "Sync Radar" grande (72pt); "SONY MUSIC · SOM LIVRE" acima; valores em R$; textos em PT
-- `/app/frontend/app/(tabs)/search.tsx`: nova UI de match com barra de acurácia + bloco "POR QUE COMBINA" destacando reasons; textos em PT; presets BR
-- `/app/frontend/src/api.ts`: tipos atualizados (base_price_brl, budget_brl, pipeline_value_brl, status PT)
-- `/app/frontend/src/components/StatusPill.tsx`: suporta tanto status PT novos quanto EN legados
-- Bulk-replace USD→BRL em /briefing/[id], /briefings, /room/[code], /track/[id], /brands/[id]
+## Arquivos relevantes
+- Backend:
+  - `/app/backend/gen_catalog.py` (reescrito, 33 artistas fixos, tiers de preço, preview_url)
+  - `/app/backend/catalog.py` (gerado — 300 faixas)
+  - `/app/backend/server.py` (novos endpoints: /api/deals, /api/deals/{id}, POST /api/deals, POST /api/deals/{id}/tracks, POST /api/deals/{id}/quotes, DELETE track/quote, /api/pitch-package, /api/pitch-package/{track_id}/onepager.pdf, /api/pitch-package/deal/{id}.pdf; license/quote agora aceita chaves EN e PT)
 
-## What to test
-### Backend
-- `GET /api/dashboard` → retorna `pipeline_value_brl` e `catalog_size: 36`
-- `GET /api/tracks` → retorna 36 tracks, todos com artistas BR reais (verificar `trk_001` = Djavan/Oceano, `trk_005` = Anitta/Envolver, `trk_010` = Marília/Infiel, `trk_024` = Alok/Hear Me Now)
-- `POST /api/vibe-search` com brief "pôr do sol brasileiro acústico" → retorna matches onde:
-  - Todos os `confidence` são ≤ 80
-  - Ordenação é decrescente por confidence
-  - Cada match tem `reasons` (lista não-vazia, em português)
-  - Summary em português
-- `GET /api/briefings` → retorna briefings com `budget_brl` e status PT
-- `GET /api/branding` → retorna apenas `sony` e `somlivre` (2 skins)
+- Frontend:
+  - `/app/frontend/app/track/[id].tsx` (reescrito em PT-BR + player AudioSnippet + CTA Adicionar ao Deal)
+  - `/app/frontend/app/deal-picker/[trackId].tsx` (novo — pick deal existente ou criar novo)
+  - `/app/frontend/app/new-deal.tsx` (novo — form criação)
+  - `/app/frontend/app/deal/[id].tsx` (novo — detalhe de deal com opções salvas por faixa)
+  - `/app/frontend/app/calculator/[id].tsx` (reescrito em PT-BR, R$, salvar como opção)
+  - `/app/frontend/app/pitch/[id].tsx` (reescrito — 2 passos: docs executivos + e-mail)
+  - `/app/frontend/app/(tabs)/briefings.tsx` (renomeado para "Deals" + botão "Novo Deal")
+  - `/app/frontend/app/(tabs)/_layout.tsx` (label "Deals")
+  - `/app/frontend/app/(tabs)/search.tsx` (suporta ?dealId= — direct-add ao deal)
+  - `/app/frontend/src/api.ts` (tipos Deal/SavedQuote/PitchPackage + métodos)
+  - `/app/frontend/src/components/AudioSnippet.tsx` (novo — expo-audio com snippet de 15s do peak)
 
-### Frontend
-- Home (`/`) exibe:
-  - "SONY MUSIC · SOM LIVRE" como eyebrow pequeno
-  - "Sync Radar" em título gigante (destaque > tagline)
-  - Pipeline em R$
-  - Sem CTAs de Showcase, Docs ou Clearance
-  - Tab "BUSINESS" visível no bottom nav
-- Tab "Business" (`/(tabs)/business`) exibe os 4 cards (Showcase vermelho, Docs, Clearance, Brand Studio)
-- `/(tabs)/search`: busca retorna cards com "X% ACURÁCIA" (≤80%), barra de progresso vermelha, "POR QUE COMBINA" com chips de motivo
+## Credenciais / sem login
+App não tem login. `/app/memory/test_credentials.md` está vazio por design.
 
-## Testing credentials
-Nenhum login necessário — app sem autenticação.
+## Pontos de atenção
+- O catálogo é gerado estaticamente em Python; qualquer artista fora da lista é bug.
+- Deals custom vivem no Mongo (coleção `deals`). Briefings estáticos (brf_###) seguem em memória.
+- Faixas existentes nos briefings estáticos (ex: trk_010) fazem parte do catálogo recém-gerado.

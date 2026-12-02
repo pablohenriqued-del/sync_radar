@@ -35,6 +35,7 @@ export type Track = {
   clearance_status: "clear" | "pending" | "blocked";
   territories_available: string[];
   artwork_url: string;
+  preview_url?: string;
   tiktok_score: number;
   reels_score: number;
   youtube_score: number;
@@ -43,6 +44,7 @@ export type Track = {
   description: string;
   base_price_brl: number;
   label?: string;
+  tier?: "classic-br" | "hits-br" | "international" | "mid";
   brand_categories?: string[];
 };
 
@@ -97,6 +99,38 @@ export type LicenseQuote = {
     duration: number;
     exclusivity: number;
   };
+};
+
+export type SavedQuote = {
+  id?: string;
+  track_id: string;
+  option_label: string;
+  territory: string;
+  media: string;
+  duration_months: number;
+  exclusivity: string;
+  low_brl: number;
+  mid_brl: number;
+  high_brl: number;
+  note?: string | null;
+  saved_at?: string;
+};
+
+export type Deal = Briefing & {
+  saved_quotes?: SavedQuote[];
+  custom?: boolean;
+};
+
+export type PitchDocument = {
+  title: string;
+  sections: { label: string; value: string }[];
+  download_url: string;
+};
+
+export type PitchPackage = {
+  track_id: string;
+  deal_id?: string | null;
+  documents: PitchDocument[];
 };
 
 export type BrandCategory = {
@@ -264,6 +298,46 @@ export const api = {
     }),
   deleteCustomBrand: (id: string) =>
     req<{ ok: boolean }>(`/branding/custom/${id}`, { method: "DELETE" }),
+
+  // ---- Deals pipeline (pt-BR) ----
+  deals: () => req<Deal[]>("/deals"),
+  deal: (id: string) => req<Deal>(`/deals/${id}`),
+  createDeal: (payload: {
+    client: string;
+    project: string;
+    brief?: string;
+    budget_brl?: number;
+    media?: string;
+    territory?: string;
+    duration_months?: number;
+    exclusivity?: string;
+    status?: string;
+  }) =>
+    req<Deal>("/deals", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  addTrackToDeal: (deal_id: string, track_id: string) =>
+    req<Deal>(`/deals/${deal_id}/tracks`, {
+      method: "POST",
+      body: JSON.stringify({ track_id }),
+    }),
+  removeTrackFromDeal: (deal_id: string, track_id: string) =>
+    req<Deal>(`/deals/${deal_id}/tracks/${track_id}`, { method: "DELETE" }),
+  saveQuoteToDeal: (deal_id: string, payload: SavedQuote) =>
+    req<Deal>(`/deals/${deal_id}/quotes`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteSavedQuote: (deal_id: string, quote_id: string) =>
+    req<Deal>(`/deals/${deal_id}/quotes/${quote_id}`, { method: "DELETE" }),
+
+  // ---- Pitch package (documentos executivos) ----
+  pitchPackage: (payload: { track_id: string; deal_id?: string | null }) =>
+    req<PitchPackage>("/pitch-package", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export type BrandSkin = {
