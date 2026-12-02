@@ -30,6 +30,7 @@ import * as Haptics from "expo-haptics";
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { StatusPill } from "@/src/components/StatusPill";
+import { resolveMediaUrl } from "@/src/utils/media";
 
 const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL as string;
 
@@ -190,7 +191,7 @@ export default function DealDetail() {
                   <Text style={[styles.trackRank, { color: colors.muted }]}>
                     #{String(idx + 1).padStart(2, "0")}
                   </Text>
-                  <Image source={{ uri: t.artwork_url }} style={styles.art} contentFit="cover" />
+                  <Image source={{ uri: resolveMediaUrl(t.artwork_url) }} style={styles.art} contentFit="cover" />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.trackTitle, { color: colors.onSurface }]} numberOfLines={1}>
                       {t.title}

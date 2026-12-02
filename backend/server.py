@@ -810,20 +810,21 @@ _ALLOWED_DURATIONS = {3, 6, 12, 24, 60}
 
 
 def _validate_deadline(value: Optional[str]) -> Optional[str]:
-    """Aceita YYYY-MM-DD ou None/''. Rejeita outros formatos."""
+    """Aceita YYYY-MM-DD ou None/''. Rejeita outros formatos. Normaliza zero-padding."""
     if value is None:
         return None
     s = value.strip()
     if not s:
         return None
     try:
-        datetime.strptime(s, "%Y-%m-%d")
+        parsed = datetime.strptime(s, "%Y-%m-%d")
     except ValueError:
         raise HTTPException(
             status_code=400,
             detail=f"deadline inválida (use AAAA-MM-DD): {value!r}",
         )
-    return s
+    # Sempre retorna com zero-padding (2027-3-15 -> 2027-03-15)
+    return parsed.strftime("%Y-%m-%d")
 
 
 def _validate_status(value: Optional[str]) -> Optional[str]:
@@ -1416,28 +1417,39 @@ async def pitch_onepager_pdf(track_id: str, deal_id: Optional[str] = None):
             f"<div class=\"row\">{e(deal_info.get('brief','') or '—')}</div>"
         )
 
+    # Carrega o wordmark Sony Music em base64 para embutir no HTML (PDF)
+    import base64
+    wordmark_path = Path(__file__).parent / "static" / "sony_music_wordmark.png"
+    wordmark_b64 = base64.b64encode(wordmark_path.read_bytes()).decode() if wordmark_path.exists() else ""
+    wordmark_img = (
+        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:46px; margin-bottom:18px;'/>"
+        if wordmark_b64 else ""
+    )
+
     html = (
         f"<html><head><meta charset=\"utf-8\"><title>One-pager {e(track['title'])}</title>"
         "<style>"
-        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 36px; color: #111; }"
+        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 36px; color: #111; background:#fff; }"
+        ".brandbar { padding: 14px 18px; background:#0a0a0a; border-radius:8px; margin-bottom:22px; border-left: 6px solid #D91627; }"
         "h1 { font-size: 30px; margin: 0 0 4px 0; letter-spacing: -1px; }"
-        "h2 { font-size: 11px; letter-spacing: 2px; color: #d31027; text-transform: uppercase; margin-bottom: 4px; margin-top: 22px; font-weight: 800; }"
+        "h2 { font-size: 11px; letter-spacing: 2px; color: #D91627; text-transform: uppercase; margin-bottom: 4px; margin-top: 22px; font-weight: 800; }"
         ".artist { color: #666; font-size: 15px; margin-bottom: 18px; }"
         ".row { font-size: 13px; line-height: 1.55; margin-bottom: 3px; color:#2b2b2b; }"
         ".kv { display:flex; justify-content:space-between; font-size:12.5px; padding:5px 0; border-bottom:1px dotted #e5e5e5; }"
         ".kv .k { color:#555; }"
         ".kv .v { color:#111; font-weight:600; }"
-        ".fee-wrap { background:#fafafa; border-radius:12px; padding:18px; margin-top:8px; border:1px solid #eee; }"
+        ".fee-wrap { background:#fafafa; border-radius:12px; padding:18px; margin-top:8px; border:1px solid #eee; border-left: 4px solid #D91627; }"
         ".fee-big { font-size: 38px; font-weight: 800; color: #111; margin-bottom:2px; letter-spacing:-1px; }"
         ".fee-range { font-size: 12px; color:#777; margin-bottom:10px; }"
         ".calc-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }"
         ".calc-table th,.calc-table td { padding:6px 8px; border-bottom:1px solid #eee; text-align:left; }"
         ".calc-table th { color:#999; letter-spacing:1px; font-size:10px; text-transform:uppercase; font-weight:700; }"
         ".pill { display:inline-block; font-size:10px; padding:3px 8px; border-radius:10px; background:#f0f0f0; color:#555; margin-right:4px; margin-bottom:4px; }"
-        ".footer { margin-top:28px; font-size:10px; color:#999; }"
+        ".footer { margin-top:28px; padding-top:14px; border-top:1px solid #eee; font-size:10px; color:#999; display:flex; justify-content:space-between; }"
+        ".footer b { color:#D91627; letter-spacing:1px; }"
         "</style></head><body>"
 
-        "<h2>SONY MUSIC · SYNC RADAR ONE-PAGER</h2>"
+        f"<div class='brandbar'>{wordmark_img}</div>"
         f"<h1>{e(track['title'])}</h1>"
         f"<div class=\"artist\">{e(track['artist'])} · {e(track['year'])} · {e(track.get('label','Sony Music'))}</div>"
 
@@ -1486,8 +1498,9 @@ async def pitch_onepager_pdf(track_id: str, deal_id: Optional[str] = None):
         "</div>"
         "</div>"
 
-        "<div class=\"footer\">Sync Radar · Sony Music Brasil — gerado automaticamente em "
-        f"{datetime.now().strftime('%d/%m/%Y %H:%M')}"
+        "<div class=\"footer\">"
+        "<span><b>SONY MUSIC BRASIL</b> · Sync Licensing</span>"
+        f"<span>Gerado automaticamente em {datetime.now().strftime('%d/%m/%Y %H:%M')}</span>"
         "</div>"
         "</body></html>"
     )
@@ -1533,29 +1546,50 @@ async def pitch_deal_pdf(deal_id: str):
         )
     tracks_html = "".join(track_rows) or "<div class=\"row\">Nenhuma faixa na shortlist ainda.</div>"
 
+    import base64
+    wordmark_path = Path(__file__).parent / "static" / "sony_music_wordmark.png"
+    wordmark_b64 = base64.b64encode(wordmark_path.read_bytes()).decode() if wordmark_path.exists() else ""
+    wordmark_img = (
+        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:46px; margin-bottom:18px;'/>"
+        if wordmark_b64 else ""
+    )
+
     html = (
         f"<html><head><meta charset=\"utf-8\"><title>Resumo {e(deal['project'])}</title>"
         "<style>"
-        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 40px; color: #111; }"
-        "h1 { font-size: 26px; margin: 0 0 4px 0; letter-spacing: -0.8px; }"
-        "h2 { font-size: 13px; letter-spacing: 2px; color: #d31027; text-transform: uppercase; margin-top: 24px; margin-bottom: 4px; }"
-        ".client { color: #666; font-size: 14px; margin-bottom: 20px; }"
-        ".row { font-size: 13px; line-height: 1.6; }"
-        ".budget { font-size: 28px; font-weight: 700; margin-top: 8px; }"
-        ".trk { padding: 8px 0; border-bottom: 1px solid #eee; }"
-        "ul { font-size: 12px; color: #444; }"
+        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 36px; color: #111; background:#fff; }"
+        ".brandbar { padding: 14px 18px; background:#0a0a0a; border-radius:8px; margin-bottom:22px; border-left: 6px solid #D91627; }"
+        "h1 { font-size: 28px; margin: 0 0 4px 0; letter-spacing: -0.8px; }"
+        "h2 { font-size: 11px; letter-spacing: 2px; color: #D91627; text-transform: uppercase; margin-top: 22px; margin-bottom: 6px; font-weight: 800; }"
+        ".client { color: #666; font-size: 15px; margin-bottom: 18px; }"
+        ".row { font-size: 13px; line-height: 1.55; }"
+        ".budget { font-size: 28px; font-weight: 800; margin-top: 4px; color:#111; }"
+        ".trk { padding: 10px 0; border-bottom: 1px solid #eee; }"
+        "ul { font-size: 12px; color: #444; line-height: 1.6; }"
+        ".footer { margin-top:28px; padding-top:14px; border-top:1px solid #eee; font-size:10px; color:#999; display:flex; justify-content:space-between; }"
+        ".footer b { color:#D91627; letter-spacing:1px; }"
         "</style></head><body>"
-        "<h2>SONY MUSIC · SYNC RADAR</h2>"
+
+        f"<div class='brandbar'>{wordmark_img}</div>"
         f"<h1>{e(deal['project'])}</h1>"
         f"<div class=\"client\">{e(deal['client'])}</div>"
+
         "<h2>Briefing</h2>"
         f"<div class=\"row\">{e(deal.get('brief','—') or '—')}</div>"
+
         "<h2>Mídia / Território / Prazo</h2>"
         f"<div class=\"row\">{e(deal['media'])} · {e(deal['territory'])} · {e(deal['duration_months'])} meses · {e(deal['exclusivity'])}</div>"
+
         "<h2>Budget indicado</h2>"
         f"<div class=\"budget\">{brl(int(deal.get('budget_brl',0)))}</div>"
+
         f"<h2>Faixas na shortlist · {len(deal.get('matched_tracks',[]))}</h2>"
         f"{tracks_html}"
+
+        "<div class=\"footer\">"
+        "<span><b>SONY MUSIC BRASIL</b> · Sync Licensing</span>"
+        f"<span>Gerado automaticamente em {datetime.now().strftime('%d/%m/%Y %H:%M')}</span>"
+        "</div>"
         "</body></html>"
     )
     pdf_bytes = HTML(string=html).write_pdf()
@@ -1598,6 +1632,9 @@ async def pitch_deal_pptx(deal_id: str):
     prs.slide_height = Inches(7.5)
     blank = prs.slide_layouts[6]
 
+    WORDMARK_PATH = Path(__file__).parent / "static" / "sony_music_wordmark.png"
+    HAS_WORDMARK = WORDMARK_PATH.exists()
+
     def set_bg(slide, color):
         bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
         bg.fill.solid()
@@ -1626,11 +1663,29 @@ async def pitch_deal_pptx(deal_id: str):
         s.fill.solid(); s.fill.fore_color.rgb = SONY_RED
         s.line.fill.background()
 
+    def add_sony_header(slide, small=False):
+        """Adiciona o wordmark Sony Music no canto superior esquerdo."""
+        if HAS_WORDMARK:
+            h = Inches(0.42) if small else Inches(0.55)
+            slide.shapes.add_picture(
+                str(WORDMARK_PATH),
+                Inches(0.5),
+                Inches(0.35),
+                height=h,
+            )
+        else:
+            add_text(slide, "SONY MUSIC · SYNC RADAR",
+                     Inches(0.65), Inches(0.5), Inches(8), Inches(0.35),
+                     size=12, bold=True, color=SONY_RED)
+
     # ============ SLIDE 1 — Capa ============
     s = prs.slides.add_slide(blank)
     set_bg(s, DARK)
-    red_accent(s)
-    add_text(s, "SONY MUSIC · SYNC RADAR", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=12, bold=True, color=SONY_RED)
+    # Red bar completa à esquerda na capa
+    bar = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(0.25), prs.slide_height)
+    bar.fill.solid(); bar.fill.fore_color.rgb = SONY_RED
+    bar.line.fill.background()
+    add_sony_header(s)
     add_text(s, deal["project"], Inches(0.65), Inches(1.6), Inches(12), Inches(2.5), size=60, bold=True, color=WHITE)
     add_text(s, f"Proposta de Sync Licensing para {deal['client']}", Inches(0.65), Inches(4.5), Inches(12), Inches(0.6), size=20, color=OFF)
     add_text(s, datetime.now().strftime("%d · %m · %Y"), Inches(0.65), Inches(6.7), Inches(6), Inches(0.4), size=12, color=GREY)
@@ -1639,13 +1694,14 @@ async def pitch_deal_pptx(deal_id: str):
     # ============ SLIDE 2 — Briefing ============
     s = prs.slides.add_slide(blank)
     set_bg(s, DARK)
-    red_accent(s)
-    add_text(s, "BRIEFING DO CLIENTE", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
-    add_text(s, deal["project"], Inches(0.65), Inches(1.3), Inches(12), Inches(1.2), size=38, bold=True, color=WHITE)
-    add_text(s, deal["client"], Inches(0.65), Inches(2.4), Inches(12), Inches(0.5), size=18, color=OFF)
-    add_text(s, deal.get("brief", "—") or "—", Inches(0.65), Inches(3.3), Inches(12), Inches(2.0), size=18, color=OFF)
+    red_accent(s, x=Inches(0.65), y=Inches(1.05))
+    add_sony_header(s, small=True)
+    add_text(s, "BRIEFING DO CLIENTE", Inches(0.65), Inches(1.2), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
+    add_text(s, deal["project"], Inches(0.65), Inches(1.65), Inches(12), Inches(1.2), size=38, bold=True, color=WHITE)
+    add_text(s, deal["client"], Inches(0.65), Inches(2.7), Inches(12), Inches(0.5), size=18, color=OFF)
+    add_text(s, deal.get("brief", "—") or "—", Inches(0.65), Inches(3.6), Inches(12), Inches(2.0), size=18, color=OFF)
     # Grid de metas
-    y = Inches(5.5)
+    y = Inches(5.9)
     cols = [
         ("MÍDIA", deal["media"]),
         ("TERRITÓRIO", deal["territory"]),
@@ -1657,7 +1713,7 @@ async def pitch_deal_pptx(deal_id: str):
     for i, (lbl, val) in enumerate(cols):
         x = Inches(0.65 + i * 2.5)
         add_text(s, lbl, x, y, col_w, Inches(0.3), size=9, bold=True, color=GREY)
-        add_text(s, val, x, Inches(5.85), col_w, Inches(0.8), size=15, bold=True, color=WHITE)
+        add_text(s, val, x, Inches(6.25), col_w, Inches(0.8), size=15, bold=True, color=WHITE)
 
     # ============ SLIDES POR FAIXA ============
     tracks = []
@@ -1676,10 +1732,11 @@ async def pitch_deal_pptx(deal_id: str):
 
         s = prs.slides.add_slide(blank)
         set_bg(s, DARK)
-        red_accent(s)
-        add_text(s, f"FAIXA {idx:02d} / {len(tracks):02d}", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
-        add_text(s, t["title"], Inches(0.65), Inches(1.3), Inches(12), Inches(1.1), size=42, bold=True, color=WHITE)
-        add_text(s, f"{t['artist']}  ·  {t.get('label','Sony Music')}  ·  {t['year']}", Inches(0.65), Inches(2.3), Inches(12), Inches(0.5), size=16, color=OFF)
+        red_accent(s, x=Inches(0.65), y=Inches(1.05))
+        add_sony_header(s, small=True)
+        add_text(s, f"FAIXA {idx:02d} / {len(tracks):02d}", Inches(0.65), Inches(1.2), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
+        add_text(s, t["title"], Inches(0.65), Inches(1.65), Inches(12), Inches(1.1), size=42, bold=True, color=WHITE)
+        add_text(s, f"{t['artist']}  ·  {t.get('label','Sony Music')}  ·  {t['year']}", Inches(0.65), Inches(2.65), Inches(12), Inches(0.5), size=16, color=OFF)
 
         # Ficha técnica em duas colunas
         ficha_left = [
@@ -1739,9 +1796,10 @@ async def pitch_deal_pptx(deal_id: str):
     # ============ Fechamento ============
     s = prs.slides.add_slide(blank)
     set_bg(s, DARK)
-    red_accent(s)
-    add_text(s, "PRÓXIMOS PASSOS", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
-    add_text(s, "Como seguir deste ponto.", Inches(0.65), Inches(1.3), Inches(12), Inches(1.1), size=44, bold=True, color=WHITE)
+    red_accent(s, x=Inches(0.65), y=Inches(1.05))
+    add_sony_header(s, small=True)
+    add_text(s, "PRÓXIMOS PASSOS", Inches(0.65), Inches(1.2), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
+    add_text(s, "Como seguir deste ponto.", Inches(0.65), Inches(1.65), Inches(12), Inches(1.1), size=44, bold=True, color=WHITE)
     steps = [
         ("01", "Cliente confirma a faixa (ou shortlist)."),
         ("02", "Sony Music emite o contrato de sync licensing com os parâmetros deste deck."),
@@ -1749,10 +1807,10 @@ async def pitch_deal_pptx(deal_id: str):
         ("04", "Pagamento upfront 50% · 50% na entrega."),
     ]
     for i, (num, txt) in enumerate(steps):
-        yy = Inches(2.8 + i*0.9)
+        yy = Inches(3.1 + i*0.9)
         add_text(s, num, Inches(0.65), yy, Inches(1.0), Inches(0.6), size=36, bold=True, color=SONY_RED)
         add_text(s, txt, Inches(1.8), yy + Inches(0.15), Inches(10), Inches(0.5), size=18, color=OFF)
-    add_text(s, "sync@sonymusic.com.br", Inches(0.65), Inches(6.8), Inches(10), Inches(0.4), size=12, color=GREY)
+    add_text(s, "sync@sonymusic.com.br", Inches(0.65), Inches(6.9), Inches(10), Inches(0.4), size=12, color=GREY)
 
     buf = BytesIO()
     prs.save(buf)
@@ -1969,6 +2027,25 @@ async def doc_html(slug: str, brand: str = "sony"):
     ctx = await _live_ctx(slug)
     brand_dict = await _resolve_brand(brand)
     return HTMLResponse(render_doc_html(slug, brand=brand_dict, live_ctx=ctx))
+
+
+@api_router.get("/covers/{filename}")
+async def api_cover(filename: str):
+    """Serve cover art persistida localmente — garante que o mobile sempre renderize
+    mesmo quando o CDN externo bloqueia a rede do celular."""
+    # Sanitize: só aceita padrão cover_<hex>.jpg
+    if not re.fullmatch(r"cover_[a-f0-9]+\.(jpg|jpeg|png|webp)", filename):
+        raise HTTPException(status_code=404, detail="Not found")
+    path = Path(__file__).parent / "static" / "covers" / filename
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Not found")
+    ext = filename.rsplit(".", 1)[-1].lower()
+    mt = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+    return Response(
+        content=path.read_bytes(),
+        media_type=mt,
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
 
 
 @api_router.get("/showcase.mp4")

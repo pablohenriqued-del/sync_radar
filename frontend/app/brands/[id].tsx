@@ -16,6 +16,7 @@ import { ChevronLeft, ArrowRight, Plus, X } from "lucide-react-native";
 import { api, Track, BrandCategory } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { StatusPill } from "@/src/components/StatusPill";
+import { resolveMediaUrl } from "@/src/utils/media";
 
 function formatBRL(n: number) {
   if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(1)}M`.replace(".", ",");
@@ -219,7 +220,7 @@ export default function BrandDetail() {
                 <Text style={[styles.rank, { color: colors.muted }]}>
                   #{String(idx + 1).padStart(2, "0")}
                 </Text>
-                <Image source={{ uri: t.artwork_url }} style={styles.art} contentFit="cover" />
+                <Image source={{ uri: resolveMediaUrl(t.artwork_url) }} style={styles.art} contentFit="cover" />
                 <View style={{ flex: 1 }}>
                   <View style={styles.trackTitleRow}>
                     <Text

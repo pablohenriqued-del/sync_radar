@@ -18,6 +18,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
+import { DateField } from "@/src/components/DateField";
 
 const TERRITORIES = ["Brasil", "Brasil + Lusofonia", "LATAM", "Mundial"];
 const MEDIAS = [
@@ -170,18 +171,11 @@ export default function NewDeal() {
           />
         </Field>
 
-        <Field label="Deadline de entrega (AAAA-MM-DD)">
-          <TextInput
+        <Field label="Deadline de entrega">
+          <DateField
             testID="new-deal-deadline"
-            value={deadline}
-            onChangeText={setDeadline}
-            placeholder="ex: 2027-03-15"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            style={[
-              styles.input,
-              { color: colors.onSurface, backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-            ]}
+            value={deadline || null}
+            onChange={(v) => setDeadline(v ?? "")}
           />
         </Field>
 

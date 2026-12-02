@@ -19,6 +19,7 @@ import { Sparkles, ArrowRight, Wand2, ChevronLeft } from "lucide-react-native";
 
 import { api, VibeSearchResponse } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
+import { resolveMediaUrl } from "@/src/utils/media";
 
 const PRESETS = [
   "Pôr do sol brasileiro, acústico, uplifting — comercial de banco 30s",
@@ -282,7 +283,7 @@ function MatchCard({
       <View style={styles.matchBody}>
         {trackQuery && (
           <Image
-            source={{ uri: trackQuery.artwork_url }}
+            source={{ uri: resolveMediaUrl(trackQuery.artwork_url) }}
             style={styles.matchArt}
             contentFit="cover"
           />

@@ -27,6 +27,7 @@ import { useTheme, spacing, radius } from "@/src/theme";
 import { Waveform } from "@/src/components/Waveform";
 import { StatusPill } from "@/src/components/StatusPill";
 import { AudioSnippet } from "@/src/components/AudioSnippet";
+import { resolveMediaUrl } from "@/src/utils/media";
 
 function formatBRL(n: number) {
   if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(2).replace(".", ",")}M`;
@@ -74,7 +75,7 @@ export default function TrackDetail() {
         {/* Artwork hero */}
         <View style={styles.artWrap}>
           <Image
-            source={{ uri: t.artwork_url }}
+            source={{ uri: resolveMediaUrl(t.artwork_url) }}
             style={StyleSheet.absoluteFillObject}
             contentFit="cover"
           />
@@ -132,7 +133,7 @@ export default function TrackDetail() {
             />
           </View>
           <AudioSnippet
-            uri={t.preview_url}
+            uri={resolveMediaUrl(t.preview_url)}
             peakSec={t.peak_moment_sec}
             snippetSec={15}
             onProgress={(p) => {

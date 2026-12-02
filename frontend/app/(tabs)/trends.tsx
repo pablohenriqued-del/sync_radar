@@ -15,6 +15,7 @@ import { Flame, TrendingUp } from "lucide-react-native";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
+import { resolveMediaUrl } from "@/src/utils/media";
 
 export default function TrendsScreen() {
   const insets = useSafeAreaInsets();
@@ -57,7 +58,7 @@ export default function TrendsScreen() {
             style={[styles.hero, { marginTop: spacing.xl }]}
           >
             <Image
-              source={{ uri: trends.data[0].artwork_url }}
+              source={{ uri: resolveMediaUrl(trends.data[0].artwork_url) }}
               style={StyleSheet.absoluteFillObject}
               contentFit="cover"
             />
@@ -108,7 +109,7 @@ export default function TrendsScreen() {
               <Text style={[styles.rankTxt, { color: colors.muted }]}>
                 #{String(idx + 2).padStart(2, "0")}
               </Text>
-              <Image source={{ uri: t.artwork_url }} style={styles.rowArt} contentFit="cover" />
+              <Image source={{ uri: resolveMediaUrl(t.artwork_url) }} style={styles.rowArt} contentFit="cover" />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.rowTitle, { color: colors.onSurface }]} numberOfLines={1}>
                   {t.title}

@@ -15,6 +15,7 @@ import { ChevronLeft, Shield, AlertTriangle, XCircle, Clock } from "lucide-react
 
 import { api, ClearanceConflict } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
+import { resolveMediaUrl } from "@/src/utils/media";
 
 const FILTERS: {
   id: "all" | "blocked" | "pending" | "warning";
@@ -154,7 +155,7 @@ export default function ClearancePortal() {
               ]}
             >
               <View style={styles.cardTop}>
-                <Image source={{ uri: row.track.artwork_url }} style={styles.art} contentFit="cover" />
+                <Image source={{ uri: resolveMediaUrl(row.track.artwork_url) }} style={styles.art} contentFit="cover" />
                 <View style={{ flex: 1 }}>
                   <View style={styles.rowTop}>
                     <Text style={[styles.trackTitle, { color: colors.onSurface }]} numberOfLines={1}>

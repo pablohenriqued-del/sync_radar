@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 60" width="320" height="60">
+  <!-- Sony Music wordmark reproduction for internal use -->
+  <rect x="0" y="54" width="320" height="6" fill="#D91627"/>
+  <text x="0" y="36" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="30" font-weight="900" letter-spacing="2" fill="#FFFFFF">SONY MUSIC</text>
+  <text x="0" y="52" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing="3" fill="#A0A0A0">BRASIL · SYNC RADAR</text>
+</svg>

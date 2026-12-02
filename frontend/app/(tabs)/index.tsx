@@ -19,6 +19,7 @@ import { useTheme, spacing, radius } from "@/src/theme";
 import { GlassCard } from "@/src/components/GlassCard";
 import { StatusPill } from "@/src/components/StatusPill";
 import { SonyMusicLogo } from "@/src/components/SonyMusicLogo";
+import { resolveMediaUrl } from "@/src/utils/media";
 
 function formatBRL(n: number) {
   if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(1)}M`.replace(".", ",");
@@ -131,7 +132,7 @@ export default function RadarHome() {
               style={styles.trendCard}
             >
               <Image
-                source={{ uri: t.artwork_url }}
+                source={{ uri: resolveMediaUrl(t.artwork_url) }}
                 style={styles.trendArt}
                 contentFit="cover"
               />

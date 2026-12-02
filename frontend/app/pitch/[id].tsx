@@ -145,14 +145,15 @@ export default function PitchScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[styles.sub, { color: colors.muted }]}>
-          Fluxo em 2 passos: 1) gere os documentos executivos da faixa (e do deal, se houver).
-          2) escreva o e-mail — a IA referencia os documentos que você gerou.
+          Fluxo em 2 passos: 1) gere os <Text style={{ fontWeight: "800", color: colors.onSurface }}>3 documentos executivos</Text>{" "}
+          — one-pager da faixa (PDF), resumo do deal (PDF) e deck de apresentação (PPTX).{" "}
+          2) escreva o e-mail — a IA referencia os 3 anexos que você acabou de gerar.
         </Text>
 
         {/* STEP 1 — Documentos executivos */}
         <Step
           number={1}
-          label="Documentos executivos"
+          label="3 documentos executivos (One-pager · Resumo · Deck)"
           done={!!docs}
         />
 
@@ -185,7 +186,7 @@ export default function PitchScreen() {
                   { color: docs ? colors.onSurface : colors.onBrandPrimary },
                 ]}
               >
-                {docs ? "Regenerar documentos" : "Gerar one-pager + resumo do deal"}
+                {docs ? "Regenerar os 3 documentos" : "Gerar one-pager + resumo + deck PPTX"}
               </Text>
             </>
           )}
