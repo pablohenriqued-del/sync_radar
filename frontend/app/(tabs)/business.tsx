@@ -163,7 +163,7 @@ export default function BusinessTab() {
         ))}
 
         <Text style={[styles.footer, { color: colors.muted }]}>
-          SYNC RADAR  ·  SONY MUSIC  ·  SOM LIVRE
+          SYNC RADAR  ·  SONY MUSIC
         </Text>
       </ScrollView>
     </View>

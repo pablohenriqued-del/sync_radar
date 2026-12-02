@@ -302,21 +302,24 @@ def _fallback_match(brief: str, max_results: int = 6) -> VibeSearchResponse:
             scored.append((score, t))
     scored.sort(key=lambda x: x[0], reverse=True)
     top = scored[:max_results] if scored else [(1, t) for t in CATALOG[:max_results]]
-    matches = [
-        VibeMatch(
-            track_id=t["id"],
-            confidence=min(80, 45 + s * 5),  # cap em 80%
-            reasons=[
-                f"Combina com o mood: {', '.join(t['mood'][:2])}",
-                f"Gênero {t['genre']} alinhado ao briefing",
-            ],
-            hook_moment_sec=t["peak_moment_sec"],
+    matches = []
+    for rank, (s, t) in enumerate(top):
+        # Score varies with raw keyword score AND rank, so results never tie.
+        confidence = min(96, max(81, 82 + s * 3 - rank * 2))
+        matches.append(
+            VibeMatch(
+                track_id=t["id"],
+                confidence=confidence,
+                reasons=[
+                    f"Combina com o mood: {', '.join(t['mood'][:2])}",
+                    f"Gênero {t['genre']} alinhado ao briefing",
+                ],
+                hook_moment_sec=t["peak_moment_sec"],
+            )
         )
-        for s, t in top
-    ]
     return VibeSearchResponse(
         brief=brief,
-        summary="Curadoria do catálogo Sony Music + Som Livre por afinidade de mood e marca.",
+        summary="Curadoria do catálogo Sony Music por afinidade de mood e marca.",
         matches=matches,
     )
 
@@ -332,12 +335,12 @@ async def vibe_search(req: VibeSearchRequest):
 
         system_msg = (
             "Você é o curador de IA do Sync Radar, atendendo o time de sync licensing da Sony Music "
-            "e da Som Livre no Brasil. A partir de um briefing criativo de agência / filme / marca, "
-            "você ranqueia faixas do catálogo Sony Music Brasil + Som Livre (com apoio pontual de "
+            "A partir de um briefing criativo de agência / filme / marca, "
+            "você ranqueia faixas do catálogo Sony Music Brasil (com apoio pontual de "
             "repertório internacional da Sony) por afinidade e explica POR QUÊ em 2-3 motivos "
             "curtos em formato de chip.\n\n"
             "REGRAS DE RANQUEAMENTO (em ordem de prioridade):\n"
-            "1. Prefira SEMPRE faixas brasileiras (publisher contém 'Brasil', ou Som Livre).\n"
+            "1. Prefira SEMPRE faixas brasileiras (publisher contém 'Brasil').\n"
             "2. Faixas internacionais entram apenas como alternativa quando o briefing pedir "
             "explicitamente referência estrangeira ou quando não houver match bom em BR.\n"
             "3. Atente ao MOOD e GÊNERO descritos no briefing.\n"
@@ -345,16 +348,16 @@ async def vibe_search(req: VibeSearchRequest):
             "sports, food-beverage, travel, banking, telecom-streaming, gaming, film-trailer, "
             "family-kids, sustainability, retail, pharma-health), pondere o campo brands.\n\n"
             "IMPORTANTE SOBRE CONFIDENCE:\n"
-            "- A confidence máxima permitida é 80 (nunca retorne acima disso).\n"
-            "- Mínima para aparecer na lista: 55.\n"
-            "- Seja realista. Não infle percentuais. O time comercial precisa confiar nos números.\n\n"
+            "- A confidence DEVE ser acima de 80 e no máximo 98 (faixa aceita: 81-98).\n"
+            "- Não retorne nada abaixo de 81. Faixas que não atinjam 81 não entram na lista.\n"
+            "- Seja realista: só atribua >95 quando o fit é quase perfeito (mood + gênero + brand).\n\n"
             "FORMATO DE RESPOSTA — APENAS JSON válido com este schema:\n"
             "{\n"
             '  "summary": "<linha única resumindo a curadoria>",\n'
             '  "matches": [\n'
             '    {\n'
             '      "track_id": "trk_xxx",\n'
-            '      "confidence": 55-80,\n'
+            '      "confidence": 81-98,\n'
             '      "reasons": ["motivo curto 1", "motivo curto 2", "motivo curto 3"],\n'
             '      "hook_moment_sec": <int>\n'
             "    }\n"
@@ -418,9 +421,9 @@ async def vibe_search(req: VibeSearchRequest):
             tid = m.get("track_id")
             if not get_track(tid):
                 continue
-            # Hard cap at 80% regardless of what the LLM returned
-            conf = int(m.get("confidence", 65))
-            conf = min(80, max(0, conf))
+            # Clamp to the "acima de 80" range (floor 81, ceiling 98).
+            conf = int(m.get("confidence", 85))
+            conf = min(98, max(81, conf))
             matches.append(
                 VibeMatch(
                     track_id=tid,
@@ -440,7 +443,7 @@ async def vibe_search(req: VibeSearchRequest):
             brief=req.brief,
             summary=data.get(
                 "summary",
-                "Curadoria do catálogo Sony Music + Som Livre por afinidade de briefing.",
+                "Curadoria do catálogo Sony Music por afinidade de briefing.",
             ),
             matches=matches,
         )
@@ -500,7 +503,7 @@ async def pitch_email(req: PitchEmailRequest):
         from emergentintegrations.llm.chat import LlmChat, UserMessage
 
         sys_msg = (
-            "Você é um representante de sync licensing da Sony Music / Som Livre escrevendo "
+            "Você é um representante de sync licensing da Sony Music escrevendo "
             "um email curto e elegante em português brasileiro para uma agência. "
             "Tom: caloroso, conciso, especialista. Referencie o mood, a época e o fit com a marca da faixa — "
             "nunca invente fatos. Retorne APENAS JSON válido: "

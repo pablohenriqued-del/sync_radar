@@ -67,12 +67,7 @@ export default function RadarHome() {
             <SonyMusicLogo size={44} color={colors.brandPrimary} compact />
           </View>
           <View style={styles.heroInner}>
-            <Text
-              style={[styles.brandText, { color: colors.muted, letterSpacing: 2 }]}
-            >
-              SONY MUSIC  ·  SOM LIVRE
-            </Text>
-            <Text style={[styles.heroAppName, { color: colors.onSurface }]}>
+            <Text style={[styles.heroAppName, { color: colors.onSurface, marginTop: 24 }]}>
               Sync <Text style={{ color: colors.brandPrimary }}>Radar</Text>
             </Text>
             <Text style={[styles.heroSub, { color: colors.muted }]}>

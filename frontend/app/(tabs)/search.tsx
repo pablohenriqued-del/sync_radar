@@ -149,7 +149,7 @@ export default function VibeSearch() {
           <View style={styles.loadingWrap}>
             <View style={[styles.pulseDot, { backgroundColor: colors.brandPrimary }]} />
             <Text style={[styles.loadingTxt, { color: colors.muted }]}>
-              Analisando o catálogo Sony Music + Som Livre…
+              Analisando o catálogo Sony Music…
             </Text>
           </View>
         )}
@@ -202,7 +202,7 @@ function MatchCard({
   const { colors } = useTheme();
   const router = useRouter();
   const trackQuery = useTrackLite(match.track_id);
-  const pct = Math.min(80, Math.max(0, match.confidence));
+  const pct = Math.min(98, Math.max(0, match.confidence));
   const barPct = pct; // scale 0-100 for visual honesty
 
   return (

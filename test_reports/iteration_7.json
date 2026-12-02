@@ -1,0 +1,27 @@
+{
+  "summary": "Backend-only re-test. (1) 'Som Livre'/'SOM LIVRE' has 0 occurrences in /app/backend/server.py (case-insensitive grep and pytest static check) - PASS. (2) POST /api/vibe-search 'pôr do sol brasileiro acústico uplifting' went through the LLM path: confs [95,93,91,88,86,83], all 81-98, pt-BR summary has no Som Livre - PASS. (3) POST /api/vibe-search 'xxxxx yyyy zzzz unknown gibberish 1234' fell back to the keyword matcher (the LLM returned no usable matches, no exception logged): summary 'Curadoria do catálogo Sony Music por afinidade de mood e marca.', all confs > 80, no Som Livre - PASS. BUT the scores are ALL IDENTICAL [88,88,88,88,88,88] - FAIL on the 'varied scores' requirement. iteration_6 regression suite: 11/11 PASS.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/vibe-search (fallback _fallback_match, server.py:281-321)", "issue": "Fallback scores are not varied. For a brief with no keyword hits, every Brazilian track gets the same raw score of 2 (from the +2 'brasil' publisher bonus), so confidence = 82+2*3 = 88 for all 6 matches. For keyword-rich briefs the scores cap at the 98 ceiling instead ([98,98,98,98,97,97] when _fallback_match is called directly with the sunset brief). The formula 82 + s*3 has no rank-based spread or tiebreaker."},
+      {"endpoint": "POST /api/vibe-search system prompt (server.py:334)", "issue": "Typo: there's no period after 'Sony Music ' before 'A partir de um briefing...', so the two sentences run together. Cosmetic, prompt only."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter7_somlivre_fallback.py", "/app/backend/tests/test_iter6_sony_only.py", "/app/test_reports/pytest/pytest_iter7.xml"],
+  "action_items": [
+    "Make the fallback confidences varied in _fallback_match, for example by adding a rank-based spread: conf = min(98, max(81, 82 + s*3)) - i*2, where i is the rank index, then clamp again to at least 81. Another option is a deterministic tiebreaker such as energy or a track-id hash, so that tracks with the same score still get different, descending confidences.",
+    "Add the missing period after 'Sony Music' in the vibe-search system prompt (server.py:334)."
+  ],
+  "critical_code_review_comments": [
+    "The fallback is triggered not only on an exception but also when the LLM returns 0 valid track_ids (server.py:436). Gibberish briefs therefore reliably hit the fallback, which makes the identical-score issue visible to users.",
+    "Raw score ties are common because the 'brasil' bonus applies uniformly to almost the whole Sony Music Brasil catalog."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter7_somlivre_fallback.py (new test file only)"],
+  "success_rate": {"backend": "94% (15/16 incl. iter6 regression; only the varied-fallback-score check fails)", "frontend": "N/A - not tested (not requested)"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && export $(grep -v '^#' /app/frontend/.env | xargs) && python -m pytest tests/test_iter7_somlivre_fallback.py -n 0 -s. test_fallback_match_direct imports server.py and calls _fallback_match directly, so the fallback path is forced. The frontend .env key is EXPO_PUBLIC_BACKEND_URL.",
+  "rca_of_issue": "_fallback_match: score = sum of mood/genre/brand/token hits + 2 for a Brazilian publisher. Gibberish brief -> every BR track scores 2 -> confidence 82+6 = 88 for all of them. Mitigation: add a per-rank decrement or a tiebreaker."
+}

@@ -32,17 +32,17 @@ Existe uma dor comum em **8 mercados de bilhões de dólares** que ninguém reso
 
 | Vertical | TAM global 2025 | CAGR |
 |---|---|---|
-| Music sync licensing | US$ 3,5 bi | 8-10% |
-| Stock photo & video | US$ 4,2 bi | 6% |
-| Voice / actor casting agencies | US$ 2,8 bi | 7% |
-| Location scouting & booking | US$ 1,4 bi | 9% |
-| Type foundries (fonts) | US$ 0,6 bi | 5% |
-| News / archive footage | US$ 0,8 bi | 4% |
-| Athlete & influencer endorsements | US$ 21 bi | 22% |
-| Book-to-screen IP licensing | US$ 1,9 bi | 12% |
-| **TAM combinado (matchable)** | **~ US$ 36 bi** | **~ 11%** |
+| Music sync licensing | R$ 18,9 bi | 8-10% |
+| Stock photo & video | R$ 22,7 bi | 6% |
+| Voice / actor casting agencies | R$ 15,1 bi | 7% |
+| Location scouting & booking | R$ 7,6 bi | 9% |
+| Type foundries (fonts) | R$ 3,2 bi | 5% |
+| News / archive footage | R$ 4,3 bi | 4% |
+| Athlete & influencer endorsements | R$ 113,4 bi | 22% |
+| Book-to-screen IP licensing | R$ 10,3 bi | 12% |
+| **TAM combinado (matchable)** | **~ R$ 194,4 bi** | **~ 11%** |
 
-**SAM realista (mercado servível hoje):** ~ US$ 4,8 bi em software de matching + workflow, cobrando 0,5-2% de spread sobre o deal.
+**SAM realista (mercado servível hoje):** ~ R$ 25,9 bi em software de matching + workflow, cobrando 0,5-2% de spread sobre o deal.
 
 ---
 
@@ -53,7 +53,7 @@ Existe uma dor comum em **8 mercados de bilhões de dólares** que ninguém reso
 - **Cliente típico:** Getty, Shutterstock, Storyblocks, Adobe Stock, Pond5
 - **Problema hoje:** buscas por tag; agências abandonam quando não encontram vibe
 - **Fit com Sync Radar:** 9/10 — mesma estrutura briefing → match → licença
-- **Ticket médio de deal:** US$ 500 - 50.000
+- **Ticket médio de deal:** R$ 2k- 50.000
 - **Volume/agência:** 200-500 briefings/mês
 - **Diferencial:** vibe search em vez de tag search dobra a taxa de conversão
 - **Go-to-market:** SaaS por seat para o time interno + API para o marketplace
@@ -63,7 +63,7 @@ Existe uma dor comum em **8 mercados de bilhões de dólares** que ninguém reso
 - **Cliente típico:** WME, CAA, Endeavor, Voices.com, Casting Networks
 - **Problema hoje:** matching manual entre briefing e roster; roster tem 10-50k perfis
 - **Fit com Sync Radar:** 9/10 — brief define look/vibe, matching bate por atributos + trend
-- **Ticket médio de deal:** US$ 2k - 500k
+- **Ticket médio de deal:** R$ 10k - 500k
 - **Volume/agência:** 100-1.500 briefings/mês
 - **Diferencial:** casting director vira 5× mais produtivo; brand-fit por indústria já resolvido
 - **Go-to-market:** agência de talento paga por seat + fee sobre deal fechado
@@ -73,7 +73,7 @@ Existe uma dor comum em **8 mercados de bilhões de dólares** que ninguém reso
 - **Cliente típico:** Big Five publishers (Penguin Random House, HarperCollins, Simon & Schuster, Hachette, Macmillan), agências literárias
 - **Problema hoje:** 95% do backlist nunca é pitchado para estúdios
 - **Fit com Sync Radar:** 8/10 — trend radar do TikTok/Reels + brand fit por gênero de série
-- **Ticket médio de deal:** US$ 250k - 5M
+- **Ticket médio de deal:** R$ 1.350k - 5M
 - **Volume:** 20-80 pitches/mês por publisher
 - **Diferencial:** ativar 30% a mais do backlist = US$ dezenas de milhões incrementais
 - **Go-to-market:** licença anual + fee sobre deals fechados via plataforma
@@ -134,7 +134,7 @@ Existe uma dor comum em **8 mercados de bilhões de dólares** que ninguém reso
   </div>
   <div style="padding: 12px; background: rgba(10,132,255,0.14); border-radius: 12px;">
     <div style="color: #4DA3FF; font-size: 10px; font-weight: 800; letter-spacing: 1.2px;">WARNING · WORLDWIDE</div>
-    <div style="color: #e5e5e7; font-size: 12px; margin-top: 4px;">Vinyl crackle sample cleared, additional fee ~US$ 4,200.</div>
+    <div style="color: #e5e5e7; font-size: 12px; margin-top: 4px;">Vinyl crackle sample cleared, additional fee ~R$ 22</div>
   </div>
 </div>
 
@@ -165,12 +165,12 @@ Existe uma dor comum em **8 mercados de bilhões de dólares** que ninguém reso
 ### Fase 2 — Expand (meses 6-18)
 - Upgrade dos pilotos para contrato anual
 - Vender white-label para grandes catálogos (Sony, Universal, Getty, WME)
-- ARR alvo: US$ 6-10 mi
+- ARR alvo: R$ 32-10 mi
 
 ### Fase 3 — Multiply (meses 18-36)
 - Marketplace público de matching (multi-catalog cross-search)
 - API para plataformas third-party integrarem
-- ARR alvo: US$ 30-50 mi
+- ARR alvo: R$ 162-50 mi
 
 ---
 
@@ -183,11 +183,11 @@ Existe uma dor comum em **8 mercados de bilhões de dólares** que ninguém reso
 | Vendas + marketing (2 SDRs, 1 AE, eventos) | 480 k |
 | Jurídico, contabilidade, ops | 90 k |
 | Buffer 15% | 320 k |
-| **Total Round Seed** | **~ US$ 2,4 M** |
+| **Total Round Seed** | **~ R$ 13,0 mi** |
 
 **Métricas alvo M18:**
 - 12 clientes pagantes
-- ARR: US$ 6-10 mi
+- ARR: R$ 32-10 mi
 - Payback CAC: ≤ 9 meses
 - NRR: ≥ 130%
 

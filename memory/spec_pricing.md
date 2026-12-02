@@ -27,7 +27,7 @@ Isso garante que:
 
 <div style="background: #121214; border: 1px solid #2c2c2e; border-radius: 24px; padding: 28px;">
   <div style="color: #8e8e93; font-size: 10px; font-weight: 800; letter-spacing: 2px; margin-bottom: 8px;">STARTER</div>
-  <div style="font-family: Georgia, serif; font-size: 44px; font-weight: 700; letter-spacing: -1.5px; color: #fff;">US$ 890</div>
+  <div style="font-family: Georgia, serif; font-size: 44px; font-weight: 700; letter-spacing: -1.5px; color: #fff;">R$ 4k</div>
   <div style="color: #8e8e93; font-size: 12px; margin-top: 4px;">seat / mês · anual</div>
   <div style="margin: 20px 0; padding-top: 20px; border-top: 1px solid #2c2c2e;">
     <div style="color: #e5e5e7; font-size: 13px; margin-bottom: 8px;">✓ Até 3 seats</div>
@@ -47,7 +47,7 @@ Isso garante que:
 <div style="background: linear-gradient(180deg, #1a0709 0%, #121214 100%); border: 1px solid #D91627; border-radius: 24px; padding: 28px; box-shadow: 0 0 0 1px rgba(217,22,39,0.4);">
   <div style="display: inline-block; background: #D91627; color: #fff; font-size: 9px; font-weight: 800; letter-spacing: 1.4px; padding: 4px 8px; border-radius: 4px; margin-bottom: 8px;">MOST POPULAR</div>
   <div style="color: #D91627; font-size: 10px; font-weight: 800; letter-spacing: 2px; margin-bottom: 8px;">GROWTH</div>
-  <div style="font-family: Georgia, serif; font-size: 44px; font-weight: 700; letter-spacing: -1.5px; color: #fff;">US$ 2,4k</div>
+  <div style="font-family: Georgia, serif; font-size: 44px; font-weight: 700; letter-spacing: -1.5px; color: #fff;">R$ 12k</div>
   <div style="color: #8e8e93; font-size: 12px; margin-top: 4px;">seat / mês · anual</div>
   <div style="margin: 20px 0; padding-top: 20px; border-top: 1px solid #2c2c2e;">
     <div style="color: #e5e5e7; font-size: 13px; margin-bottom: 8px;">✓ Até 15 seats</div>
@@ -68,7 +68,7 @@ Isso garante que:
 <div style="background: #121214; border: 1px solid #2c2c2e; border-radius: 24px; padding: 28px;">
   <div style="color: #8e8e93; font-size: 10px; font-weight: 800; letter-spacing: 2px; margin-bottom: 8px;">ENTERPRISE</div>
   <div style="font-family: Georgia, serif; font-size: 44px; font-weight: 700; letter-spacing: -1.5px; color: #fff;">Custom</div>
-  <div style="color: #8e8e93; font-size: 12px; margin-top: 4px;">a partir de US$ 96k / ano</div>
+  <div style="color: #8e8e93; font-size: 12px; margin-top: 4px;">a partir de R$ 518k / ano</div>
   <div style="margin: 20px 0; padding-top: 20px; border-top: 1px solid #2c2c2e;">
     <div style="color: #e5e5e7; font-size: 13px; margin-bottom: 8px;">✓ Seats ilimitados</div>
     <div style="color: #e5e5e7; font-size: 13px; margin-bottom: 8px;">✓ Briefings ilimitados</div>
@@ -93,28 +93,28 @@ Isso garante que:
 
 | Add-on | Preço | Descrição |
 |---|---|---|
-| **Voice Briefing (Whisper)** | +US$ 190 / seat / mês | Rep grava briefing por voz; Whisper transcreve; matches automáticos |
-| **Vector Search (audio embeddings)** | +US$ 400 / seat / mês | OpenSearch com embeddings de áudio; matching acústico além do metadata |
-| **Trend Radar Premium** | +US$ 350 / mês | Ligação direta às APIs TikTok/Reels/Shorts (Business Tier) |
-| **Territory Legal Pack** | +US$ 890 / mês | Advisor jurídico dedicado ao portal de clearance |
-| **Custom Brand Skin** | +US$ 1,2k one-off | 5ª brand skin no PDF/PPTX (além das 4 padrão) |
-| **On-prem installation** | +US$ 45k one-off | Setup completo dentro da infra do cliente (K8s namespace dedicado) |
+| **Voice Briefing (Whisper)** | +R$ 1k/ seat / mês | Rep grava briefing por voz; Whisper transcreve; matches automáticos |
+| **Vector Search (audio embeddings)** | +R$ 2k/ seat / mês | OpenSearch com embeddings de áudio; matching acústico além do metadata |
+| **Trend Radar Premium** | +R$ 1k/ mês | Ligação direta às APIs TikTok/Reels/Shorts (Business Tier) |
+| **Territory Legal Pack** | +R$ 4k/ mês | Advisor jurídico dedicado ao portal de clearance |
+| **Custom Brand Skin** | +R$ 6k one-off | 5ª brand skin no PDF/PPTX (além das 4 padrão) |
+| **On-prem installation** | +R$ 243k one-off | Setup completo dentro da infra do cliente (K8s namespace dedicado) |
 
 ---
 
 ## 4. Preço em contexto — unit economics
 
-**Cenário: agência de casting com 8 reps, 400 briefings/mês, ticket médio US$ 8k, taxa de conversão 22%.**
+**Cenário: agência de casting com 8 reps, 400 briefings/mês, ticket médio R$ 43k, taxa de conversão 22%.**
 
 | Métrica | Antes do Sync Radar | Depois |
 |---|---|---|
 | Deals fechados / mês | 88 | **123** (+40%) |
-| Receita / mês | US$ 704k | **US$ 984k** |
+| Receita / mês | R$ 3.801k | **R$ 5.313k** |
 | Tempo por briefing | 2h | 15min |
-| Custo Sync Radar (Growth × 8 seats) | — | US$ 19,2k / mês |
-| Performance fee (0.5% × US$ 984k) | — | US$ 4,9k / mês |
-| **Custo total Sync Radar** | — | **US$ 24,1k / mês** |
-| **Receita incremental líquida** | — | **+ US$ 255,9k / mês** |
+| Custo Sync Radar (Growth × 8 seats) | — | R$ 103k / mês |
+| Performance fee (0.5% × R$ 5.313k) | — | R$ 26k / mês |
+| **Custo total Sync Radar** | — | **R$ 130k / mês** |
+| **Receita incremental líquida** | — | **+ R$ 1.381k / mês** |
 | **ROI** | — | **10,6× no primeiro mês** |
 
 ---
@@ -122,7 +122,7 @@ Isso garante que:
 ## 5. Descontos & programas
 
 - **Annual prepay:** 15% off no plano anual
-- **Startup Program:** empresas com < US$ 5M ARR pagam 50% off nos 12 primeiros meses
+- **Startup Program:** empresas com < R$ 27,0 mi ARR pagam 50% off nos 12 primeiros meses
 - **Non-profit / Educação:** 60% off no Growth (para universidades de cinema, arquivos culturais, ONGs de conservação sonora)
 - **Multi-year:** 20% off em contratos de 3 anos
 - **Referral:** 3 meses grátis por indicação convertida
@@ -141,7 +141,7 @@ Isso garante que:
 | Rate limit API | — | — | 1000 req/min |
 | Suporte | E-mail 48h | Chat 8h | Slack 15min + phone SLA |
 
-**Overage:** Briefings além do limite = US$ 0,80 / briefing (Starter) ou US$ 0,45 / briefing (Growth).
+**Overage:** Briefings além do limite = R$ 4/ briefing (Starter) ou R$ 2/ briefing (Growth).
 
 ---
 
@@ -164,7 +164,7 @@ Pagamento em BRL, sem gross-up cambial. Nota fiscal de serviço 7.02.
 **Sinais para escolher Starter:**
 - Time de 1-3 pessoas
 - Volume abaixo de 150 briefings/mês
-- Deals médios abaixo de US$ 10k
+- Deals médios abaixo de R$ 54k
 
 **Sinais para escolher Growth (85% dos casos):**
 - Time de 4-15 pessoas

@@ -52,15 +52,6 @@ BRANDS: Dict[str, Dict] = {
         "surface": "#030303",
         "hero_image": "https://images.pexels.com/photos/14212135/pexels-photo-14212135.jpeg",
     },
-    "somlivre": {
-        "id": "somlivre",
-        "label": "Som Livre",
-        "tagline": "inteligência de sync licensing",
-        "accent": "#F2B705",
-        "accent_soft": "rgba(242, 183, 5, 0.18)",
-        "surface": "#0A0804",
-        "hero_image": "https://images.pexels.com/photos/1763067/pexels-photo-1763067.jpeg",
-    },
 }
 
 

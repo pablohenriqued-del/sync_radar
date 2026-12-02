@@ -1,0 +1,39 @@
+{
+  "summary": "Tested all 8 requested points. All 8 pass. Backend: 11/11 pytest pass. Vibe search (LLM path) returned 6 matches [95,92,90,88,86,83] (2nd run 94..83), sorted from highest to lowest, with reasons in pt-BR. /api/branding returns only 'sony'. 300 tracks, all Sony Music Publishing Brasil (>=250) or Sony Music Publishing (adm. internacional) (<=50), no other publishers, no Anitta/IZA/Legião Urbana/MC João, Ludmilla present, ids are unique. Dashboard catalog_size=300. /api/docs/comercial has no US$/USD and shows 'R$ 9,1M em negociação' in the header. Frontend (390x844): Home has no 'Som Livre', shows the Sony logo plus 'Sync Radar', and the CATÁLOGO KPI shows 300. Business footer reads 'SYNC RADAR · SONY MUSIC'. Search cards all show >80% ACURÁCIA and bar widths match the values (0-100 scale). Tapping a card opens /track/{id}. Leftover 'Som Livre' text is still in server.py fallback summaries and LLM prompts (not seen in the UI this run).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/vibe-search (fallback path)", "issue": "_fallback_match summary is hardcoded to 'Curadoria do catálogo Sony Music + Som Livre por afinidade de mood e marca.' (server.py:319). The default summary at server.py:443 also says 'Som Livre'. When the LLM fails or returns no summary, 'Som Livre' is shown in the Search screen summary. Verified by calling _fallback_match directly."},
+      {"endpoint": "POST /api/vibe-search (fallback path)", "issue": "The fallback gives every match the same confidence (87 x6 for the test brief) because many tracks share the same score. All values are still in 81-98, so not a spec violation, but the ranking looks flat."},
+      {"endpoint": "LLM prompts", "issue": "The vibe-search system prompt (server.py:335-340) and the pitch-email prompt (server.py:503) still say 'Sony Music / Som Livre'. The LLM may echo 'Som Livre' in its summary, reasons or generated pitch emails."},
+      {"endpoint": "GET /api/docs/comercial", "issue": "The market sizing line shows 'R$ 4725,0 mi/ano' (spec_comercial.md:71). This should be formatted 'R$ 4,7 bi/ano' to match the 'R$ 19 bi' convention."},
+      {"endpoint": "GET /api/docs/tecnica, /mercado, /precos", "issue": "Out of scope, for information: these docs still contain US$/USD (10, 3 and 2 occurrences). Only comercial was converted."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Home", "issues": ["The PIPELINE KPI value 'R$ 9,1M' wraps onto two lines on 390px width, while the other KPIs fit on one line. Consider a smaller font or adjustsFontSizeToFit."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter6_sony_only.py", "/app/test_reports/pytest/pytest_iter6.xml"],
+  "action_items": [
+    "Replace 'Sony Music + Som Livre' in server.py:319 and server.py:443 summaries with a Sony-only text, e.g. 'Curadoria do catálogo Sony Music por afinidade de mood e marca.'",
+    "Remove the 'Som Livre' references from the LLM system prompts (server.py:335-340 and 503). Update rule #1 to 'publisher contém Brasil'.",
+    "Optional: break ties in the fallback ranking so the confidence values are not all the same.",
+    "Optional: format 'R$ 4725,0 mi' as 'R$ 4,7 bi' in spec_comercial.md:71. Convert the USD in the tecnica/mercado/precos docs if consistency is wanted."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 1055 lines and catalog.py is 7974 lines (generated data). Consider splitting server.py into routers.",
+    "Frontend search.tsx clamps pct to max 98 on the client, which duplicates the backend clamp. Harmless."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter6_sony_only.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && EXPO_PUBLIC_BACKEND_URL=<url> python -m pytest tests/test_iter6_sony_only.py -n 0 -s. Frontend .env uses EXPO_PUBLIC_BACKEND_URL. Vibe search takes about 15s.",
+  "rca_of_issue": ""
+}
