@@ -117,11 +117,24 @@ export type SavedQuote = {
 };
 
 export type Deal = Briefing & {
+  deadline?: string | null;
   saved_quotes?: SavedQuote[];
+  generated_docs?: PitchPackageSnapshot[];
+  updated_at?: string;
   custom?: boolean;
 };
 
+export type PitchPackageSnapshot = {
+  id: string;
+  track_id: string;
+  track_title: string;
+  track_artist: string;
+  documents: PitchDocument[];
+  generated_at: string;
+};
+
 export type PitchDocument = {
+  kind?: "onepager" | "deal_brief" | "pitch_deck";
   title: string;
   sections: { label: string; value: string }[];
   download_url: string;
@@ -130,6 +143,9 @@ export type PitchDocument = {
 export type PitchPackage = {
   track_id: string;
   deal_id?: string | null;
+  fee_mid_brl?: number;
+  fee_low_brl?: number;
+  fee_high_brl?: number;
   documents: PitchDocument[];
 };
 
@@ -260,29 +276,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  createDealRoom: (payload: { briefing_id: string; track_ids: string[] }) =>
-    req<DealRoom>("/deal-rooms", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  dealRoom: (code: string) => req<DealRoom>(`/deal-rooms/${code}`),
-  voteDealRoom: (code: string, track_id: string, vote: "up" | "down") =>
-    req<DealRoom>(`/deal-rooms/${code}/vote`, {
-      method: "POST",
-      body: JSON.stringify({ track_id, vote }),
-    }),
-  playDealRoom: (code: string, track_id: string) =>
-    req<DealRoom>(`/deal-rooms/${code}/play`, {
-      method: "POST",
-      body: JSON.stringify({ track_id }),
-    }),
-  commentDealRoom: (code: string, track_id: string, text: string, author: string) =>
-    req<DealRoom>(`/deal-rooms/${code}/comment`, {
-      method: "POST",
-      body: JSON.stringify({ track_id, text, author }),
-    }),
-  dealRoomAnalytics: (code: string) =>
-    req<DealRoomAnalytics>(`/deal-rooms/${code}/analytics`),
   clearance: () => req<ClearanceOverview>("/clearance"),
   branding: () => req<BrandSkin[]>("/branding"),
   covers: () => req<CoverImage[]>("/branding/covers"),
@@ -312,11 +305,33 @@ export const api = {
     duration_months?: number;
     exclusivity?: string;
     status?: string;
+    deadline?: string | null;
   }) =>
     req<Deal>("/deals", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateDeal: (
+    id: string,
+    payload: Partial<{
+      client: string;
+      project: string;
+      brief: string;
+      budget_brl: number;
+      media: string;
+      territory: string;
+      duration_months: number;
+      exclusivity: string;
+      status: string;
+      deadline: string | null;
+    }>,
+  ) =>
+    req<Deal>(`/deals/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  dealDocs: (id: string) =>
+    req<{ deal_id: string; packages: PitchPackageSnapshot[] }>(`/deals/${id}/docs`),
   addTrackToDeal: (deal_id: string, track_id: string) =>
     req<Deal>(`/deals/${deal_id}/tracks`, {
       method: "POST",

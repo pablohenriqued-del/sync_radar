@@ -16,26 +16,14 @@ DOC_SLUGS = {
     "tecnica": {
         "file": DOCS_DIR / "spec_tecnica.md",
         "title": "Especificação Técnica",
-        "subtitle": "Arquitetura, stack, cronograma e custos de engenharia",
+        "subtitle": "Arquitetura AWS Sony, stack, regras de negócio, cronograma e custos",
         "kind": "tech",
     },
     "comercial": {
         "file": DOCS_DIR / "spec_comercial.md",
         "title": "Especificação Comercial",
-        "subtitle": "Business plan, ROI, payback e projeções financeiras",
+        "subtitle": "Business plan, pricing Sony Music BR, ROI e payback",
         "kind": "business",
-    },
-    "mercado": {
-        "file": DOCS_DIR / "spec_market.md",
-        "title": "Market Opportunity",
-        "subtitle": "Onde atacar com Sync Radar além da música — verticais, TAM e go-to-market",
-        "kind": "market",
-    },
-    "precos": {
-        "file": DOCS_DIR / "spec_pricing.md",
-        "title": "Pricing & Plans",
-        "subtitle": "Três planos, add-ons, unit economics e cenário de ROI",
-        "kind": "pricing",
     },
 }
 

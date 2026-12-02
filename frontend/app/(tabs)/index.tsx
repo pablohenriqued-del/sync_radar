@@ -202,7 +202,7 @@ export default function RadarHome() {
             <TouchableOpacity
               testID={`briefing-row-${b.id}`}
               key={b.id}
-              onPress={() => router.push(`/briefing/${b.id}`)}
+              onPress={() => router.push(`/deal/${b.id}`)}
               activeOpacity={0.85}
               style={[
                 styles.briefRow,

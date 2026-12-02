@@ -11,7 +11,7 @@ import re
 import uuid
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List, Optional, Literal, Dict
+from typing import List, Optional, Literal, Dict, Any
 from datetime import datetime, timezone
 
 from catalog import (
@@ -805,6 +805,49 @@ async def deal_room_analytics(code: str):
 # ---------------------------------------------------------------------------
 # Deals — pipeline persistente (briefings internos + criação direta no app)
 # ---------------------------------------------------------------------------
+_ALLOWED_STATUS = {"urgente", "em-negociação", "shortlist", "fechado"}
+_ALLOWED_DURATIONS = {3, 6, 12, 24, 60}
+
+
+def _validate_deadline(value: Optional[str]) -> Optional[str]:
+    """Aceita YYYY-MM-DD ou None/''. Rejeita outros formatos."""
+    if value is None:
+        return None
+    s = value.strip()
+    if not s:
+        return None
+    try:
+        datetime.strptime(s, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"deadline inválida (use AAAA-MM-DD): {value!r}",
+        )
+    return s
+
+
+def _validate_status(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    if value not in _ALLOWED_STATUS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"status inválido: {value!r}. Use um de {sorted(_ALLOWED_STATUS)}",
+        )
+    return value
+
+
+def _validate_duration(value: Optional[int]) -> Optional[int]:
+    if value is None:
+        return None
+    if value not in _ALLOWED_DURATIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"duration_months inválido: {value}. Use um de {sorted(_ALLOWED_DURATIONS)}",
+        )
+    return int(value)
+
+
 class DealCreateRequest(BaseModel):
     client: str = Field(..., min_length=1, max_length=120)
     project: str = Field(..., min_length=1, max_length=120)
@@ -815,6 +858,20 @@ class DealCreateRequest(BaseModel):
     duration_months: int = 6
     exclusivity: str = "não-exclusivo"
     status: str = "em-negociação"
+    deadline: Optional[str] = None  # ISO date (yyyy-mm-dd)
+
+
+class DealUpdateRequest(BaseModel):
+    client: Optional[str] = Field(None, min_length=1, max_length=120)
+    project: Optional[str] = Field(None, min_length=1, max_length=120)
+    brief: Optional[str] = Field(None, max_length=1200)
+    budget_brl: Optional[int] = Field(None, ge=0)
+    media: Optional[str] = None
+    territory: Optional[str] = None
+    duration_months: Optional[int] = None
+    exclusivity: Optional[str] = None
+    status: Optional[str] = None  # urgente, em-negociação, shortlist, fechado
+    deadline: Optional[str] = None
 
 
 def _deal_doc_to_dict(doc: dict) -> dict:
@@ -830,9 +887,12 @@ def _deal_doc_to_dict(doc: dict) -> dict:
         "duration_months": int(doc.get("duration_months", 6)),
         "exclusivity": doc.get("exclusivity", "não-exclusivo"),
         "status": doc.get("status", "em-negociação"),
+        "deadline": doc.get("deadline"),
         "matched_tracks": doc.get("matched_tracks", []),
         "saved_quotes": doc.get("saved_quotes", []),
+        "generated_docs": doc.get("generated_docs", []),
         "created_at": doc.get("created_at", ""),
+        "updated_at": doc.get("updated_at", doc.get("created_at", "")),
         "custom": True,
     }
 
@@ -841,10 +901,16 @@ async def _all_deals() -> List[dict]:
     """Deals = briefings estáticos + custom criados pelo usuário (Mongo)."""
     custom_docs = await db.deals.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
     customs = [_deal_doc_to_dict(d) for d in custom_docs]
-    # Briefings built-in não têm saved_quotes; retornamos no mesmo schema.
     out = []
     for b in BRIEFINGS:
-        out.append({**b, "saved_quotes": [], "custom": False})
+        out.append({
+            **b,
+            "deadline": b.get("deadline"),
+            "saved_quotes": [],
+            "generated_docs": [],
+            "updated_at": b.get("created_at", ""),
+            "custom": False,
+        })
     return customs + out
 
 
@@ -854,7 +920,14 @@ async def _find_deal(deal_id: str) -> Optional[dict]:
         return _deal_doc_to_dict(doc)
     for b in BRIEFINGS:
         if b["id"] == deal_id:
-            return {**b, "saved_quotes": [], "custom": False}
+            return {
+                **b,
+                "deadline": b.get("deadline"),
+                "saved_quotes": [],
+                "generated_docs": [],
+                "updated_at": b.get("created_at", ""),
+                "custom": False,
+            }
     return None
 
 
@@ -884,7 +957,11 @@ async def get_deal(deal_id: str):
 @api_router.post("/deals")
 async def create_deal(req: DealCreateRequest):
     """Cria um novo deal custom no pipeline."""
+    _validate_status(req.status)
+    _validate_duration(req.duration_months)
+    deadline_clean = _validate_deadline(req.deadline)
     deal_id = f"deal_{uuid.uuid4().hex[:10]}"
+    now = datetime.now(timezone.utc).isoformat()
     doc = {
         "id": deal_id,
         "client": req.client.strip(),
@@ -896,12 +973,55 @@ async def create_deal(req: DealCreateRequest):
         "duration_months": int(req.duration_months),
         "exclusivity": req.exclusivity,
         "status": req.status,
+        "deadline": deadline_clean,
         "matched_tracks": [],
         "saved_quotes": [],
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "generated_docs": [],
+        "created_at": now,
+        "updated_at": now,
     }
     await db.deals.insert_one(doc)
     return _deal_doc_to_dict(doc)
+
+
+@api_router.patch("/deals/{deal_id}")
+async def update_deal(deal_id: str, req: DealUpdateRequest):
+    """Atualiza qualquer campo do deal (status, deadline, briefing, etc).
+    Só funciona em deals custom (não altera briefings estáticos).
+
+    Para LIMPAR deadline mande `{"deadline": ""}` ou `null` via JSON (chave presente)."""
+    doc = await db.deals.find_one({"id": deal_id})
+    if not doc:
+        raise HTTPException(
+            status_code=400,
+            detail="Só é possível editar deals criados no app",
+        )
+    _validate_status(req.status)
+    _validate_duration(req.duration_months)
+
+    update: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    # Usa model_fields_set para saber quais chaves vieram no JSON (permite null)
+    body_keys = req.model_fields_set
+
+    for field in (
+        "client", "project", "brief", "budget_brl", "media",
+        "territory", "duration_months", "exclusivity", "status",
+    ):
+        if field in body_keys:
+            val = getattr(req, field)
+            if val is None:
+                continue
+            if field in ("client", "project", "brief") and isinstance(val, str):
+                val = val.strip()
+            update[field] = val
+
+    if "deadline" in body_keys:
+        update["deadline"] = _validate_deadline(req.deadline)
+
+    if len(update) > 1:
+        await db.deals.update_one({"id": deal_id}, {"$set": update})
+    updated = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    return _deal_doc_to_dict(updated)
 
 
 class AddTrackRequest(BaseModel):
@@ -975,6 +1095,19 @@ async def delete_saved_quote(deal_id: str, quote_id: str):
     return _deal_doc_to_dict(doc)
 
 
+@api_router.get("/deals/{deal_id}/docs")
+async def list_deal_docs(deal_id: str):
+    """Lista pacotes de documentos previamente gerados para o deal.
+    O frontend usa isso pra mostrar botões 'baixar' sem precisar re-gerar."""
+    deal = await _find_deal(deal_id)
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal não encontrado")
+    return {
+        "deal_id": deal_id,
+        "packages": deal.get("generated_docs", []),
+    }
+
+
 @api_router.delete("/deals/{deal_id}/tracks/{track_id}")
 async def remove_track_from_deal(deal_id: str, track_id: str):
     result = await db.deals.update_one(
@@ -993,6 +1126,59 @@ async def remove_track_from_deal(deal_id: str, track_id: str):
 class PitchPackageRequest(BaseModel):
     track_id: str
     deal_id: Optional[str] = None
+
+
+def _derive_multipliers(deal: Optional[dict]) -> Dict[str, Any]:
+    """Converte labels PT-BR do deal em chaves de multiplicador + retorna rótulos para exibir."""
+    from catalog import TERRITORY_MULT, MEDIA_MULT, DURATION_MULT, EXCLUSIVITY_MULT
+
+    territory_key = "brasil"
+    media_key = "digital"
+    duration_m = 6
+    exclusivity_key = "não-exclusivo"
+    territory_label = "Brasil"
+    media_label = "Digital"
+    exclusivity_label = "Não-exclusivo"
+
+    if deal:
+        territory_label = deal.get("territory", territory_label)
+        media_label = deal.get("media", media_label)
+        duration_m = int(deal.get("duration_months", duration_m))
+        exclusivity_label = deal.get("exclusivity", exclusivity_label)
+        lt = territory_label.lower().strip()
+        if "mundial" in lt or "worldwide" in lt:
+            territory_key = "mundial"
+        elif "latam" in lt:
+            territory_key = "latam"
+        elif "lusofon" in lt:
+            territory_key = "brasil-lusofonia"
+        else:
+            territory_key = "brasil"
+        lm = media_label.lower().strip()
+        if "cinema" in lm: media_key = "cinema"
+        elif "stream" in lm: media_key = "streaming"
+        elif "aberta" in lm: media_key = "tv-aberta"
+        elif "fechada" in lm: media_key = "tv-fechada"
+        elif "ooh" in lm: media_key = "ooh"
+        elif "social" in lm or "redes" in lm: media_key = "redes-sociais"
+        elif "game" in lm: media_key = "game"
+        elif "rádio" in lm or "radio" in lm: media_key = "radio"
+        else: media_key = "digital"
+        lx = exclusivity_label.lower().strip()
+        if "totalmente" in lx: exclusivity_key = "totalmente-exclusivo"
+        elif "categoria" in lx: exclusivity_key = "exclusivo-categoria"
+        else: exclusivity_key = "não-exclusivo"
+
+    return {
+        "territory_label": territory_label,
+        "media_label": media_label,
+        "exclusivity_label": exclusivity_label,
+        "duration_m": duration_m,
+        "terr_mult": TERRITORY_MULT.get(territory_key, 1.0),
+        "med_mult": MEDIA_MULT.get(media_key, 0.55),
+        "dur_mult": DURATION_MULT.get(duration_m, 1.0),
+        "excl_mult": EXCLUSIVITY_MULT.get(exclusivity_key, 1.0),
+    }
 
 
 def _brl_ptbr(n: int) -> str:
@@ -1015,8 +1201,21 @@ async def pitch_package(req: PitchPackageRequest):
     if req.deal_id:
         deal = await _find_deal(req.deal_id)
 
+    # Pré-calcula o fee para exibir no card
+    base = int(track["base_price_brl"])
+    mults = _derive_multipliers(deal)
+    multiplier = mults["terr_mult"] * mults["med_mult"] * mults["dur_mult"] * mults["excl_mult"]
+    mid = int(base * multiplier)
+    low = int(mid * 0.85)
+    high = int(mid * 1.20)
+
     # Preparar snapshot resumido (o frontend exibe esses blocos antes do e-mail)
+    onepager_url = f"/api/pitch-package/{req.track_id}/onepager.pdf"
+    if req.deal_id:
+        onepager_url += f"?deal_id={req.deal_id}"
+
     onepager = {
+        "kind": "onepager",
         "title": f"One-pager: {track['title']} — {track['artist']}",
         "sections": [
             {
@@ -1041,16 +1240,22 @@ async def pitch_package(req: PitchPackageRequest):
                 "value": f"TikTok {track['tiktok_score']} · Reels {track['reels_score']} · Shorts {track['youtube_score']} · tendência {track['trending_delta']}",
             },
             {
-                "label": "Fee base de sync",
-                "value": f"A partir de {_brl_ptbr(track['base_price_brl'])}",
+                "label": "Cálculo do fee",
+                "value": (
+                    f"Base {_brl_ptbr(base)} × território {mults['terr_mult']:.2f} × mídia {mults['med_mult']:.2f} × "
+                    f"prazo {mults['dur_mult']:.2f} × exclusividade {mults['excl_mult']:.2f} "
+                    f"= {_brl_ptbr(mid)} (faixa {_brl_ptbr(low)}–{_brl_ptbr(high)})"
+                ),
             },
         ],
-        "download_url": f"/api/pitch-package/{req.track_id}/onepager.pdf",
+        "download_url": onepager_url,
     }
 
     deal_doc = None
+    pitch_deck = None
     if deal:
         deal_doc = {
+            "kind": "deal_brief",
             "title": f"Resumo do Deal: {deal['project']}",
             "sections": [
                 {"label": "Cliente", "value": deal["client"]},
@@ -1064,20 +1269,75 @@ async def pitch_package(req: PitchPackageRequest):
                     "label": "Budget indicado",
                     "value": _brl_ptbr(int(deal.get("budget_brl", 0))),
                 },
+                {
+                    "label": "Faixas na shortlist",
+                    "value": f"{len(deal.get('matched_tracks',[]))} faixa(s)",
+                },
             ],
             "download_url": f"/api/pitch-package/deal/{deal['id']}.pdf",
         }
+        pitch_deck = {
+            "kind": "pitch_deck",
+            "title": f"Deck de apresentação: {deal['project']}",
+            "sections": [
+                {
+                    "label": "Formato",
+                    "value": "PPTX 16:9 · marca Sony Music · pronto para enviar ao cliente",
+                },
+                {
+                    "label": "Slides",
+                    "value": "Capa · Briefing · 1 slide por faixa com ficha + fee · Próximos passos",
+                },
+            ],
+            "download_url": f"/api/pitch-package/deal/{deal['id']}.pptx",
+        }
+
+    documents = [d for d in (onepager, deal_doc, pitch_deck) if d]
+
+    # Persistir o pacote no deal — assim o usuário pode baixar mais tarde
+    # sem re-gerar, mas pode re-gerar (sobrescreve) sempre que quiser.
+    if deal and deal.get("custom"):
+        now = datetime.now(timezone.utc).isoformat()
+        package = {
+            "id": f"pkg_{uuid.uuid4().hex[:8]}",
+            "track_id": req.track_id,
+            "track_title": track["title"],
+            "track_artist": track["artist"],
+            "documents": documents,
+            "generated_at": now,
+        }
+        # Sobrescreve qualquer pacote anterior para esta faixa
+        await db.deals.update_one(
+            {"id": deal["id"]},
+            {
+                "$pull": {"generated_docs": {"track_id": req.track_id}},
+            },
+        )
+        await db.deals.update_one(
+            {"id": deal["id"]},
+            {
+                "$push": {"generated_docs": package},
+                "$set": {"updated_at": now},
+            },
+        )
 
     return {
         "track_id": track["id"],
         "deal_id": req.deal_id,
-        "documents": [d for d in (onepager, deal_doc) if d],
+        "fee_mid_brl": mid,
+        "fee_low_brl": low,
+        "fee_high_brl": high,
+        "documents": documents,
     }
 
 
 @api_router.get("/pitch-package/{track_id}/onepager.pdf")
-async def pitch_onepager_pdf(track_id: str):
-    """Renderiza o one-pager como PDF simples via WeasyPrint."""
+async def pitch_onepager_pdf(track_id: str, deal_id: Optional[str] = None):
+    """Renderiza o one-pager detalhado como PDF via WeasyPrint.
+
+    Se `deal_id` for passado, o PDF inclui o cálculo real da cotação (base × mults).
+    Caso contrário, mostra o fee base com explicação dos multiplicadores.
+    """
     from weasyprint import HTML
     import html as html_mod
     track = get_track(track_id)
@@ -1090,40 +1350,145 @@ async def pitch_onepager_pdf(track_id: str):
     def brl(n: int) -> str:
         return f"R$ {n:,.0f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
+    # Fee breakdown: usa os multiplicadores do deal se existir, senão mostra padrão
+    base = int(track["base_price_brl"])
+    deal_info = None
+    territory_key = "brasil"
+    media_key = "digital"
+    duration_m = 6
+    exclusivity_key = "não-exclusivo"
+    territory_label = "Brasil"
+    media_label = "Digital"
+    exclusivity_label = "Não-exclusivo"
+
+    if deal_id:
+        deal_info = await _find_deal(deal_id)
+        if deal_info:
+            # Map readable values to known multiplier keys (best-effort)
+            territory_label = deal_info.get("territory", territory_label)
+            media_label = deal_info.get("media", media_label)
+            duration_m = int(deal_info.get("duration_months", duration_m))
+            exclusivity_label = deal_info.get("exclusivity", exclusivity_label)
+            lt = territory_label.lower().strip()
+            if "mundial" in lt or "worldwide" in lt:
+                territory_key = "mundial"
+            elif "latam" in lt:
+                territory_key = "latam"
+            elif "lusofon" in lt:
+                territory_key = "brasil-lusofonia"
+            else:
+                territory_key = "brasil"
+            lm = media_label.lower().strip()
+            if "cinema" in lm: media_key = "cinema"
+            elif "stream" in lm: media_key = "streaming"
+            elif "aberta" in lm: media_key = "tv-aberta"
+            elif "fechada" in lm: media_key = "tv-fechada"
+            elif "oooh" in lm or "ooh" in lm: media_key = "ooh"
+            elif "social" in lm or "redes" in lm: media_key = "redes-sociais"
+            elif "game" in lm: media_key = "game"
+            elif "rádio" in lm or "radio" in lm: media_key = "radio"
+            else: media_key = "digital"
+            lx = exclusivity_label.lower().strip()
+            if "totalmente" in lx: exclusivity_key = "totalmente-exclusivo"
+            elif "categoria" in lx: exclusivity_key = "exclusivo-categoria"
+            else: exclusivity_key = "não-exclusivo"
+
+    from catalog import TERRITORY_MULT, MEDIA_MULT, DURATION_MULT, EXCLUSIVITY_MULT
+    terr_mult = TERRITORY_MULT.get(territory_key, 1.0)
+    med_mult = MEDIA_MULT.get(media_key, 0.55)
+    dur_mult = DURATION_MULT.get(duration_m, 1.0)
+    excl_mult = EXCLUSIVITY_MULT.get(exclusivity_key, 1.0)
+    multiplier = terr_mult * med_mult * dur_mult * excl_mult
+    mid = int(base * multiplier)
+    low = int(mid * 0.85)
+    high = int(mid * 1.20)
+
     samples_line = (
         "contém pré-liberados" if track["has_samples"]
         else "sem samples — 100% original"
     )
+
+    deal_context_html = ""
+    if deal_info:
+        deal_context_html = (
+            "<h2>Contexto do deal</h2>"
+            f"<div class=\"row\"><b>{e(deal_info['client'])}</b> — {e(deal_info['project'])}</div>"
+            f"<div class=\"row\">{e(deal_info.get('brief','') or '—')}</div>"
+        )
+
     html = (
         f"<html><head><meta charset=\"utf-8\"><title>One-pager {e(track['title'])}</title>"
         "<style>"
-        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 40px; color: #111; }"
-        "h1 { font-size: 28px; margin: 0 0 4px 0; letter-spacing: -1px; }"
-        "h2 { font-size: 13px; letter-spacing: 2px; color: #d31027; text-transform: uppercase; margin-bottom: 4px; margin-top: 24px; }"
-        ".artist { color: #666; font-size: 15px; margin-bottom: 20px; }"
-        ".row { font-size: 13px; line-height: 1.6; margin-bottom: 4px; }"
-        ".fee { font-size: 36px; font-weight: 700; margin-top: 10px; color: #111; }"
-        ".footer { margin-top: 40px; font-size: 11px; color: #999; }"
+        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 36px; color: #111; }"
+        "h1 { font-size: 30px; margin: 0 0 4px 0; letter-spacing: -1px; }"
+        "h2 { font-size: 11px; letter-spacing: 2px; color: #d31027; text-transform: uppercase; margin-bottom: 4px; margin-top: 22px; font-weight: 800; }"
+        ".artist { color: #666; font-size: 15px; margin-bottom: 18px; }"
+        ".row { font-size: 13px; line-height: 1.55; margin-bottom: 3px; color:#2b2b2b; }"
+        ".kv { display:flex; justify-content:space-between; font-size:12.5px; padding:5px 0; border-bottom:1px dotted #e5e5e5; }"
+        ".kv .k { color:#555; }"
+        ".kv .v { color:#111; font-weight:600; }"
+        ".fee-wrap { background:#fafafa; border-radius:12px; padding:18px; margin-top:8px; border:1px solid #eee; }"
+        ".fee-big { font-size: 38px; font-weight: 800; color: #111; margin-bottom:2px; letter-spacing:-1px; }"
+        ".fee-range { font-size: 12px; color:#777; margin-bottom:10px; }"
+        ".calc-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }"
+        ".calc-table th,.calc-table td { padding:6px 8px; border-bottom:1px solid #eee; text-align:left; }"
+        ".calc-table th { color:#999; letter-spacing:1px; font-size:10px; text-transform:uppercase; font-weight:700; }"
+        ".pill { display:inline-block; font-size:10px; padding:3px 8px; border-radius:10px; background:#f0f0f0; color:#555; margin-right:4px; margin-bottom:4px; }"
+        ".footer { margin-top:28px; font-size:10px; color:#999; }"
         "</style></head><body>"
+
         "<h2>SONY MUSIC · SYNC RADAR ONE-PAGER</h2>"
         f"<h1>{e(track['title'])}</h1>"
-        f"<div class=\"artist\">{e(track['artist'])} · {e(track['year'])}</div>"
+        f"<div class=\"artist\">{e(track['artist'])} · {e(track['year'])} · {e(track.get('label','Sony Music'))}</div>"
+
         "<h2>Ficha técnica</h2>"
-        f"<div class=\"row\">{e(track['genre'])} · {e(track['bpm'])} BPM · {e(track['key'])} · duração {e(track['duration_sec'])}s · pico @ {e(track['peak_moment_sec'])}s</div>"
+        f"<div class=\"kv\"><span class=\"k\">Gênero</span><span class=\"v\">{e(track['genre'])}</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">BPM / Tom</span><span class=\"v\">{e(track['bpm'])} · {e(track['key'])}</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Duração</span><span class=\"v\">{e(track['duration_sec'])}s</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Pico (hook)</span><span class=\"v\">@ {e(track['peak_moment_sec'])}s</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Energia</span><span class=\"v\">{e(track['energy'])}</span></div>"
+
         "<h2>Mood</h2>"
-        f"<div class=\"row\">{e(', '.join(track['mood']))}</div>"
+        + "".join(f"<span class=\"pill\">{e(m)}</span>" for m in track["mood"]) +
+
         "<h2>Direitos</h2>"
-        f"<div class=\"row\">Compositores: {e(', '.join(track['composers']))}</div>"
-        f"<div class=\"row\">Editora: {e(track.get('publisher','—'))}</div>"
-        f"<div class=\"row\">Gravadora: {e(track.get('label','Sony Music'))}</div>"
-        f"<div class=\"row\">Samples: {e(samples_line)}</div>"
-        f"<div class=\"row\">Territórios: {e(', '.join(track['territories_available']))}</div>"
+        f"<div class=\"kv\"><span class=\"k\">Compositores</span><span class=\"v\">{e(', '.join(track['composers']))}</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Editora</span><span class=\"v\">{e(track.get('publisher','—'))}</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Samples</span><span class=\"v\">{e(samples_line)}</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Territórios liberados</span><span class=\"v\">{e(', '.join(track['territories_available']))}</span></div>"
+
         "<h2>Sinal cultural</h2>"
-        f"<div class=\"row\">TikTok {e(track['tiktok_score'])}% · Reels {e(track['reels_score'])}% · Shorts {e(track['youtube_score'])}% · tendência {e(track['trending_delta'])}</div>"
-        "<h2>Fee base de sync</h2>"
-        f"<div class=\"fee\">{brl(track['base_price_brl'])}</div>"
-        "<div class=\"row\" style=\"color:#666\">O valor final se ajusta a território, mídia, janela e exclusividade.</div>"
-        "<div class=\"footer\">Sync Radar · Sony Music Brasil — documento gerado automaticamente pelo app.</div>"
+        f"<div class=\"kv\"><span class=\"k\">TikTok</span><span class=\"v\">{e(track['tiktok_score'])}%</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Reels</span><span class=\"v\">{e(track['reels_score'])}%</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Shorts</span><span class=\"v\">{e(track['youtube_score'])}%</span></div>"
+        f"<div class=\"kv\"><span class=\"k\">Tendência semanal</span><span class=\"v\">{e(track['trending_delta'])}</span></div>"
+
+        + deal_context_html +
+
+        "<h2>Cálculo do fee</h2>"
+        "<div class=\"fee-wrap\">"
+        f"<div class=\"fee-big\">{brl(mid)}</div>"
+        f"<div class=\"fee-range\">Faixa de negociação: {brl(low)} – {brl(high)}</div>"
+        "<table class=\"calc-table\">"
+        "<thead><tr><th>Componente</th><th>Valor</th><th>Multiplicador</th></tr></thead>"
+        "<tbody>"
+        f"<tr><td>Fee base (tier <b>{e(track.get('tier','mid'))}</b>)</td><td>{brl(base)}</td><td>1.00×</td></tr>"
+        f"<tr><td>Território: {e(territory_label)}</td><td>—</td><td>{terr_mult:.2f}×</td></tr>"
+        f"<tr><td>Mídia: {e(media_label)}</td><td>—</td><td>{med_mult:.2f}×</td></tr>"
+        f"<tr><td>Prazo: {e(duration_m)} meses</td><td>—</td><td>{dur_mult:.2f}×</td></tr>"
+        f"<tr><td>Exclusividade: {e(exclusivity_label)}</td><td>—</td><td>{excl_mult:.2f}×</td></tr>"
+        f"<tr style=\"background:#fafafa;\"><td><b>Multiplicador total</b></td><td><b>{brl(mid)}</b></td><td><b>{multiplier:.2f}×</b></td></tr>"
+        "</tbody></table>"
+        "<div class=\"row\" style=\"color:#666; margin-top:10px;\">"
+        "Como lemos: o fee base é definido pelo tier catalográfico da faixa (classic-br, hits-br, internacional ou catálogo médio). "
+        "Ele é multiplicado pelos 4 fatores do deal — território, mídia, prazo e exclusividade. "
+        "O resultado é o valor central da cotação; low/high aplicam −15% / +20% para margem de negociação."
+        "</div>"
+        "</div>"
+
+        "<div class=\"footer\">Sync Radar · Sony Music Brasil — gerado automaticamente em "
+        f"{datetime.now().strftime('%d/%m/%Y %H:%M')}"
+        "</div>"
         "</body></html>"
     )
     pdf_bytes = HTML(string=html).write_pdf()
@@ -1198,6 +1563,204 @@ async def pitch_deal_pdf(deal_id: str):
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="deal-{deal_id}.pdf"'},
+    )
+
+
+@api_router.get("/pitch-package/deal/{deal_id}.pptx")
+async def pitch_deal_pptx(deal_id: str):
+    """Deck de apresentação do Pitch — PPTX bem acabado, marca Sony Music.
+
+    Contém: Capa / Resumo do briefing / Uma faixa por slide (ficha + fee calculado)
+    / Fechamento com próximos passos.
+    """
+    from io import BytesIO
+    from pptx import Presentation
+    from pptx.util import Inches, Pt, Emu
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.enum.text import PP_ALIGN
+
+    deal = await _find_deal(deal_id)
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal não encontrado")
+
+    def brl(n: int) -> str:
+        return f"R$ {n:,.0f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    SONY_RED = RGBColor(0xD9, 0x16, 0x27)
+    DARK = RGBColor(0x08, 0x08, 0x08)
+    OFF = RGBColor(0xE8, 0xE8, 0xE8)
+    GREY = RGBColor(0x8C, 0x8C, 0x8C)
+    WHITE = RGBColor(0xFF, 0xFF, 0xFF)
+
+    prs = Presentation()
+    prs.slide_width = Inches(13.333)
+    prs.slide_height = Inches(7.5)
+    blank = prs.slide_layouts[6]
+
+    def set_bg(slide, color):
+        bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
+        bg.fill.solid()
+        bg.fill.fore_color.rgb = color
+        bg.line.fill.background()
+        bg.shadow.inherit = False
+        return bg
+
+    def add_text(slide, text, x, y, w, h, size=18, bold=False, color=WHITE, align=PP_ALIGN.LEFT, letter_spacing=None):
+        tb = slide.shapes.add_textbox(x, y, w, h)
+        tf = tb.text_frame
+        tf.word_wrap = True
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        p = tf.paragraphs[0]
+        p.alignment = align
+        r = p.add_run()
+        r.text = text
+        r.font.name = "Helvetica Neue"
+        r.font.size = Pt(size)
+        r.font.bold = bold
+        r.font.color.rgb = color
+        return tb
+
+    def red_accent(slide, x=Inches(0.65), y=Inches(0.65), w=Inches(0.3), h=Inches(0.08)):
+        s = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, w, h)
+        s.fill.solid(); s.fill.fore_color.rgb = SONY_RED
+        s.line.fill.background()
+
+    # ============ SLIDE 1 — Capa ============
+    s = prs.slides.add_slide(blank)
+    set_bg(s, DARK)
+    red_accent(s)
+    add_text(s, "SONY MUSIC · SYNC RADAR", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=12, bold=True, color=SONY_RED)
+    add_text(s, deal["project"], Inches(0.65), Inches(1.6), Inches(12), Inches(2.5), size=60, bold=True, color=WHITE)
+    add_text(s, f"Proposta de Sync Licensing para {deal['client']}", Inches(0.65), Inches(4.5), Inches(12), Inches(0.6), size=20, color=OFF)
+    add_text(s, datetime.now().strftime("%d · %m · %Y"), Inches(0.65), Inches(6.7), Inches(6), Inches(0.4), size=12, color=GREY)
+    add_text(s, "CONFIDENCIAL", Inches(10.5), Inches(6.7), Inches(2.5), Inches(0.4), size=12, bold=True, color=SONY_RED, align=PP_ALIGN.RIGHT)
+
+    # ============ SLIDE 2 — Briefing ============
+    s = prs.slides.add_slide(blank)
+    set_bg(s, DARK)
+    red_accent(s)
+    add_text(s, "BRIEFING DO CLIENTE", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
+    add_text(s, deal["project"], Inches(0.65), Inches(1.3), Inches(12), Inches(1.2), size=38, bold=True, color=WHITE)
+    add_text(s, deal["client"], Inches(0.65), Inches(2.4), Inches(12), Inches(0.5), size=18, color=OFF)
+    add_text(s, deal.get("brief", "—") or "—", Inches(0.65), Inches(3.3), Inches(12), Inches(2.0), size=18, color=OFF)
+    # Grid de metas
+    y = Inches(5.5)
+    cols = [
+        ("MÍDIA", deal["media"]),
+        ("TERRITÓRIO", deal["territory"]),
+        ("PRAZO", f"{deal['duration_months']} meses"),
+        ("EXCLUSIVIDADE", deal["exclusivity"]),
+        ("BUDGET", brl(int(deal.get("budget_brl", 0) or 0))),
+    ]
+    col_w = Inches(2.4)
+    for i, (lbl, val) in enumerate(cols):
+        x = Inches(0.65 + i * 2.5)
+        add_text(s, lbl, x, y, col_w, Inches(0.3), size=9, bold=True, color=GREY)
+        add_text(s, val, x, Inches(5.85), col_w, Inches(0.8), size=15, bold=True, color=WHITE)
+
+    # ============ SLIDES POR FAIXA ============
+    tracks = []
+    for tid in deal.get("matched_tracks", []):
+        t = get_track(tid)
+        if t:
+            tracks.append(t)
+    mults_cached = _derive_multipliers(deal)
+
+    for idx, t in enumerate(tracks, start=1):
+        base = int(t["base_price_brl"])
+        multiplier = mults_cached["terr_mult"] * mults_cached["med_mult"] * mults_cached["dur_mult"] * mults_cached["excl_mult"]
+        mid = int(base * multiplier)
+        low = int(mid * 0.85)
+        high = int(mid * 1.20)
+
+        s = prs.slides.add_slide(blank)
+        set_bg(s, DARK)
+        red_accent(s)
+        add_text(s, f"FAIXA {idx:02d} / {len(tracks):02d}", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
+        add_text(s, t["title"], Inches(0.65), Inches(1.3), Inches(12), Inches(1.1), size=42, bold=True, color=WHITE)
+        add_text(s, f"{t['artist']}  ·  {t.get('label','Sony Music')}  ·  {t['year']}", Inches(0.65), Inches(2.3), Inches(12), Inches(0.5), size=16, color=OFF)
+
+        # Ficha técnica em duas colunas
+        ficha_left = [
+            ("GÊNERO", t["genre"]),
+            ("BPM / TOM", f"{t['bpm']} · {t['key']}"),
+            ("DURAÇÃO", f"{t['duration_sec']}s"),
+            ("PICO (HOOK)", f"@ {t['peak_moment_sec']}s"),
+        ]
+        ficha_right = [
+            ("TIKTOK", f"{t['tiktok_score']}%"),
+            ("REELS", f"{t['reels_score']}%"),
+            ("SHORTS", f"{t['youtube_score']}%"),
+            ("TENDÊNCIA", t["trending_delta"]),
+        ]
+        yy = Inches(3.1)
+        for i, (lbl, val) in enumerate(ficha_left):
+            add_text(s, lbl, Inches(0.65), yy + Inches(i*0.6), Inches(2), Inches(0.25), size=9, bold=True, color=GREY)
+            add_text(s, val, Inches(0.65), yy + Inches(i*0.6) + Inches(0.25), Inches(4), Inches(0.35), size=15, bold=True, color=WHITE)
+        for i, (lbl, val) in enumerate(ficha_right):
+            add_text(s, lbl, Inches(4.5), yy + Inches(i*0.6), Inches(2), Inches(0.25), size=9, bold=True, color=GREY)
+            add_text(s, val, Inches(4.5), yy + Inches(i*0.6) + Inches(0.25), Inches(4), Inches(0.35), size=15, bold=True, color=WHITE)
+
+        # Mood pills
+        mood_txt = "  ·  ".join(t["mood"][:6])
+        add_text(s, "MOOD", Inches(0.65), Inches(5.55), Inches(2), Inches(0.25), size=9, bold=True, color=GREY)
+        add_text(s, mood_txt, Inches(0.65), Inches(5.8), Inches(8), Inches(0.5), size=13, color=OFF)
+
+        # Fee card à direita
+        fee_box = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(8.8), Inches(3.0), Inches(4.0), Inches(3.5))
+        fee_box.fill.solid(); fee_box.fill.fore_color.rgb = RGBColor(0x18, 0x18, 0x18)
+        fee_box.line.color.rgb = RGBColor(0x2c, 0x2c, 0x2c)
+        add_text(s, "FEE ESTIMADO", Inches(9.0), Inches(3.2), Inches(3.5), Inches(0.3), size=10, bold=True, color=SONY_RED)
+        add_text(s, brl(mid), Inches(9.0), Inches(3.5), Inches(3.7), Inches(0.9), size=32, bold=True, color=WHITE)
+        add_text(s, f"Faixa {brl(low)} – {brl(high)}", Inches(9.0), Inches(4.5), Inches(3.7), Inches(0.35), size=11, color=OFF)
+        add_text(s, "CÁLCULO", Inches(9.0), Inches(5.0), Inches(3.5), Inches(0.25), size=9, bold=True, color=GREY)
+        calc_line = (
+            f"Base {brl(base)}\n"
+            f"× território {mults_cached['terr_mult']:.2f}\n"
+            f"× mídia {mults_cached['med_mult']:.2f}\n"
+            f"× prazo {mults_cached['dur_mult']:.2f}\n"
+            f"× exclusividade {mults_cached['excl_mult']:.2f}"
+        )
+        tb = s.shapes.add_textbox(Inches(9.0), Inches(5.25), Inches(3.7), Inches(1.2))
+        tf = tb.text_frame; tf.word_wrap = True
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        for i, line in enumerate(calc_line.split("\n")):
+            if i == 0:
+                p = tf.paragraphs[0]
+            else:
+                p = tf.add_paragraph()
+            r = p.add_run()
+            r.text = line
+            r.font.name = "Helvetica Neue"
+            r.font.size = Pt(10.5)
+            r.font.color.rgb = OFF
+
+    # ============ Fechamento ============
+    s = prs.slides.add_slide(blank)
+    set_bg(s, DARK)
+    red_accent(s)
+    add_text(s, "PRÓXIMOS PASSOS", Inches(0.65), Inches(0.85), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
+    add_text(s, "Como seguir deste ponto.", Inches(0.65), Inches(1.3), Inches(12), Inches(1.1), size=44, bold=True, color=WHITE)
+    steps = [
+        ("01", "Cliente confirma a faixa (ou shortlist)."),
+        ("02", "Sony Music emite o contrato de sync licensing com os parâmetros deste deck."),
+        ("03", "Entrega dos stems/master para pós-produção."),
+        ("04", "Pagamento upfront 50% · 50% na entrega."),
+    ]
+    for i, (num, txt) in enumerate(steps):
+        yy = Inches(2.8 + i*0.9)
+        add_text(s, num, Inches(0.65), yy, Inches(1.0), Inches(0.6), size=36, bold=True, color=SONY_RED)
+        add_text(s, txt, Inches(1.8), yy + Inches(0.15), Inches(10), Inches(0.5), size=18, color=OFF)
+    add_text(s, "sync@sonymusic.com.br", Inches(0.65), Inches(6.8), Inches(10), Inches(0.4), size=12, color=GREY)
+
+    buf = BytesIO()
+    prs.save(buf)
+    buf.seek(0)
+    return Response(
+        content=buf.read(),
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={"Content-Disposition": f'inline; filename="pitch-{deal_id}.pptx"'},
     )
 
 

@@ -1,0 +1,39 @@
+{
+  "summary": "Backend only, iteration 10. 16/16 pytest PASS. Verified: POST /deals with deadline; PATCH updates status, deadline and other fields and persists them (GET confirms); PATCH on brf_001 returns 400. GET /deals/{id} has deadline, generated_docs and updated_at. /deals/{id}/docs is empty by default. POST /pitch-package returns onepager, deal_brief and pitch_deck, with deck URL /api/pitch-package/deal/{id}.pptx. Persistence works: generating again for the same track replaces the package (new pkg id, count stays 1), and a different track adds a package (count 2). Static brf_ deals are not persisted. The PPTX is valid (PK signature, correct MIME, python-pptx opens it, 5 slides for a 2-track deal, includes track title and PRÓXIMOS PASSOS); unknown deal returns 404. The one-pager PDF is 212KB and contains every required string, and its total multiplier (3.89×) is correct for LATAM, TV Aberta, 12 months, category-exclusive. Tiers are inside the new ranges. GET /docs returns only tecnica and comercial, and mercado/precos .pdf return 404. Roster has all 300 tracks from the 33 allowed artists. license/quote works with PT-BR and EN keys. The issues found are minor: input validation, consistency, and the deck slide count for an empty shortlist.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST/PATCH /api/deals", "issue": "No validation. deadline accepts any string ('not-a-date', '31/13/2027'), status accepts any value ('xyz', so the deal falls out of every Kanban column), and duration_months accepts negatives (-5). Use a date type or regex for deadline, a Literal enum for status (urgente, em-negociação, shortlist, fechado), and a constrained duration (3/6/12/24/60)."},
+      {"endpoint": "PATCH /api/deals/{id}", "issue": "A deadline can't be cleared: sending {deadline: null} is ignored because the code skips None values. Use model_dump(exclude_unset=True) so an explicit null removes the deadline."},
+      {"endpoint": "GET /api/deals/brf_001 (and /deals list for static briefings)", "issue": "Static briefings don't have the deadline, generated_docs or updated_at keys, so the schema differs from custom deals. Add them as null, [] and created_at in _find_deal/_all_deals."},
+      {"endpoint": "GET /api/pitch-package/deal/{id}.pptx", "issue": "The deck only includes deal.matched_tracks. A deal with an empty shortlist gives a 3-slide deck (below the requested >=4), and if pitch-package runs for a track that isn't in the shortlist, that track is missing from the deck. Its card also says '8+ slides', which isn't true. Fix: pass the track_id (or auto-add it to matched_tracks) and correct the description."},
+      {"endpoint": "pitch-package / onepager.pdf vs /license/quote", "issue": "The low/high ranges don't match. The calculator uses mid×0.85 / mid×1.20, but the pitch-package, one-pager and deck use 0.82 / 1.25, so the same deal can show different ranges. The PDF text also says '±18% / +25%', which is wrong (it's -18% / +25%)."},
+      {"endpoint": "GET /api/pitch-package/{track_id}/onepager.pdf", "issue": "The 'one-pager' renders as 2 pages, and the fee calculation table is split across the page break (the header row repeats). Tighten the spacing or add page-break-inside: avoid on .fee-wrap. An invalid deal_id silently returns 200 with default multipliers."},
+      {"endpoint": "/api/deal-rooms/*", "issue": "The Deal Room feature was supposed to be removed, but its backend routes are still live (POST /api/deal-rooms returns 422, so the route exists). That's dead code (server.py:567-802) and should be removed if the feature is gone."},
+      {"endpoint": "POST /api/pitch-package (server.py:1237-1249)", "issue": "Replacing a package uses two separate updates ($pull then $push), which isn't atomic. Two concurrent calls can create duplicates. Minor."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter10_deals_pptx_onepager.py", "/app/test_reports/pytest/pytest_iter10.xml"],
+  "action_items": [
+    "Add Pydantic validation to DealCreateRequest/DealUpdateRequest: deadline as a date or YYYY-MM-DD regex, status as a Literal enum, duration_months limited to the allowed values.",
+    "PATCH: use exclude_unset so a deadline can be cleared with null.",
+    "Normalize the static briefing schema (deadline, generated_docs, updated_at).",
+    "PPTX deck: always include the pitched track and make sure there are >=4 slides. Correct the '8+ slides' text.",
+    "Use one low/high range (0.85/1.20 or 0.82/1.25) for the calculator and the pitch docs, and fix the '±18%' text.",
+    "Keep the one-pager fee table on one page (page-break-inside: avoid).",
+    "Remove the leftover /api/deal-rooms endpoints."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 1949 lines. Split it into routers (deals, pitch, docs, branding). The territory/media/exclusivity label→key mapping is duplicated in _derive_multipliers and pitch_onepager_pdf (DRY), so the one-pager should call _derive_multipliers.",
+    "'oooh' typo check at server.py:1313 (harmless).",
+    "gen_price_brl docstring market references don't line up with the generated ranges."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter10_deals_pptx_onepager.py"],
+  "success_rate": {"backend": "100% (16/16 pytest)", "frontend": "not tested (backend-only request)"},
+  "seed_data_creation": "Created 8 TEST_ deals and deleted them by id. db.deals has 0 TEST_ docs.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && export $(grep EXPO_PUBLIC_BACKEND_URL /app/frontend/.env | xargs) && pytest tests/test_iter10_deals_pptx_onepager.py -n 0. pytest.ini adds xdist (-n), so pass -n 0 for ordered runs. pdftotext isn't installed, so use pypdf for PDF text. The module fixture cleans up deals by id with pymongo.",
+  "rca_of_issue": "The validation gaps come from free-form str fields in DealCreateRequest/DealUpdateRequest. The null deadline is ignored because of the 'if val is not None' filter in update_deal. The deck slide count is low because pitch_deal_pptx loops only over matched_tracks."
+}

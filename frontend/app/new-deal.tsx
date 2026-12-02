@@ -54,6 +54,7 @@ export default function NewDeal() {
   const [project, setProject] = useState("");
   const [brief, setBrief] = useState("");
   const [budget, setBudget] = useState("");
+  const [deadline, setDeadline] = useState("");
   const [territory, setTerritory] = useState("Brasil");
   const [media, setMedia] = useState("TV + Digital");
   const [duration, setDuration] = useState(6);
@@ -71,6 +72,7 @@ export default function NewDeal() {
         duration_months: duration,
         exclusivity,
         status: "em-negociação",
+        deadline: deadline.trim() || null,
       });
       if (trackId) {
         await api.addTrackToDeal(deal.id, trackId);
@@ -161,6 +163,21 @@ export default function NewDeal() {
             placeholder="ex: 500000"
             keyboardType="numeric"
             placeholderTextColor={colors.muted}
+            style={[
+              styles.input,
+              { color: colors.onSurface, backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+            ]}
+          />
+        </Field>
+
+        <Field label="Deadline de entrega (AAAA-MM-DD)">
+          <TextInput
+            testID="new-deal-deadline"
+            value={deadline}
+            onChangeText={setDeadline}
+            placeholder="ex: 2027-03-15"
+            placeholderTextColor={colors.muted}
+            autoCapitalize="none"
             style={[
               styles.input,
               { color: colors.onSurface, backgroundColor: colors.surfaceSecondary, borderColor: colors.border },

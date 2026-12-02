@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Platform,
   Alert,
+  Linking,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -17,15 +18,20 @@ import {
   Plus,
   CircleDollarSign,
   Mail,
-  Users2,
   Trash2,
+  Pencil,
+  CalendarDays,
   FileText,
+  Download,
+  Presentation,
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 
 import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { StatusPill } from "@/src/components/StatusPill";
+
+const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL as string;
 
 function fmtBRL(n: number) {
   if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(2).replace(".", ",")}M`;
@@ -89,7 +95,20 @@ export default function DealDetail() {
           >
             <ChevronLeft color={colors.onSurface} size={22} strokeWidth={2} />
           </TouchableOpacity>
-          <StatusPill kind={d.status} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {isCustom && (
+              <TouchableOpacity
+                testID="edit-deal-btn"
+                onPress={() => router.push(`/edit-deal/${d.id}`)}
+                activeOpacity={0.85}
+                style={[styles.editBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
+              >
+                <Pencil color={colors.onSurface} size={14} strokeWidth={2.2} />
+                <Text style={[styles.editTxt, { color: colors.onSurface }]}>Editar</Text>
+              </TouchableOpacity>
+            )}
+            <StatusPill kind={d.status} />
+          </View>
         </View>
 
         <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.md }}>
@@ -99,6 +118,15 @@ export default function DealDetail() {
           <Text style={[styles.title, { color: colors.onSurface }]}>{d.project}</Text>
           {!!d.brief && (
             <Text style={[styles.brief, { color: colors.onSurfaceTertiary }]}>{d.brief}</Text>
+          )}
+
+          {!!d.deadline && (
+            <View style={[styles.deadlineBadge, { backgroundColor: colors.brandTertiary, borderColor: colors.brandPrimary }]}>
+              <CalendarDays color={colors.brandPrimary} size={14} strokeWidth={2.2} />
+              <Text style={[styles.deadlineTxt, { color: colors.brandPrimary }]}>
+                Entrega: {new Date(d.deadline + "T00:00:00").toLocaleDateString("pt-BR")}
+              </Text>
+            </View>
           )}
 
           <View style={styles.metaGrid}>
@@ -240,37 +268,59 @@ export default function DealDetail() {
           })}
         </View>
 
-        {/* Deal room CTA */}
-        {(d.tracks?.length ?? 0) > 0 && (
+        {/* Documentos gerados — sempre visíveis se existem */}
+        {(d.generated_docs?.length ?? 0) > 0 && (
           <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xxl }}>
-            <TouchableOpacity
-              testID="create-deal-room"
-              onPress={async () => {
-                if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                try {
-                  const room = await api.createDealRoom({
-                    briefing_id: d.id,
-                    track_ids: d.matched_tracks,
-                  });
-                  router.push(`/room/${room.code}`);
-                } catch {
-                  Alert.alert(
-                    "Deal Room indisponível",
-                    "Deal rooms só podem ser criados a partir de briefings internos — por enquanto.",
+            <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>
+              Documentos gerados
+            </Text>
+            <Text style={[styles.hint, { color: colors.muted, marginTop: 4 }]}>
+              Baixe ou reenvie as versões salvas. Gere novas versões a qualquer momento no Pitch.
+            </Text>
+
+            {d.generated_docs!.map((pkg) => (
+              <View
+                key={pkg.id}
+                style={[
+                  styles.docsCard,
+                  { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.docsHdr, { color: colors.onSurface }]} numberOfLines={1}>
+                  {pkg.track_title}
+                </Text>
+                <Text style={[styles.docsSub, { color: colors.muted }]} numberOfLines={1}>
+                  {pkg.track_artist} · gerado em {new Date(pkg.generated_at).toLocaleString("pt-BR")}
+                </Text>
+                {pkg.documents.map((doc) => {
+                  const url = doc.download_url.startsWith("http")
+                    ? doc.download_url
+                    : `${BACKEND}${doc.download_url}`;
+                  const isPptx = doc.kind === "pitch_deck";
+                  return (
+                    <TouchableOpacity
+                      key={doc.title + url}
+                      onPress={async () => {
+                        if (Platform.OS === "web") window.open(url, "_blank");
+                        else await Linking.openURL(url);
+                      }}
+                      activeOpacity={0.85}
+                      style={[styles.docsRow, { borderTopColor: colors.border }]}
+                    >
+                      {isPptx ? (
+                        <Presentation color={colors.brandPrimary} size={16} strokeWidth={2.2} />
+                      ) : (
+                        <FileText color={colors.onSurfaceTertiary} size={16} strokeWidth={2.2} />
+                      )}
+                      <Text style={[styles.docsTitle, { color: colors.onSurface }]} numberOfLines={1}>
+                        {doc.title}
+                      </Text>
+                      <Download color={colors.brandPrimary} size={14} strokeWidth={2.2} />
+                    </TouchableOpacity>
                   );
-                }
-              }}
-              activeOpacity={0.88}
-              style={[
-                styles.roomBtn,
-                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-              ]}
-            >
-              <Users2 color={colors.brandPrimary} size={16} strokeWidth={2} />
-              <Text style={[styles.roomTxt, { color: colors.brandPrimary }]}>
-                Criar Deal Room compartilhável
-              </Text>
-            </TouchableOpacity>
+                })}
+              </View>
+            ))}
           </View>
         )}
       </ScrollView>
@@ -416,4 +466,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   roomTxt: { fontSize: 13, fontWeight: "800", letterSpacing: 0.3 },
+
+  editBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  editTxt: { fontSize: 11, fontWeight: "800", letterSpacing: 0.3 },
+
+  deadlineBadge: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    marginTop: spacing.md,
+  },
+  deadlineTxt: { fontSize: 11, fontWeight: "800", letterSpacing: 0.3 },
+
+  docsCard: {
+    marginTop: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: spacing.md,
+  },
+  docsHdr: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+  docsSub: { fontSize: 11, marginTop: 2 },
+  docsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+    marginTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  docsTitle: { flex: 1, fontSize: 13, fontWeight: "700" },
 });

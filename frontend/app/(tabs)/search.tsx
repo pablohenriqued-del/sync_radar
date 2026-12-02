@@ -15,7 +15,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
-import { Sparkles, ArrowRight, Wand2 } from "lucide-react-native";
+import { Sparkles, ArrowRight, Wand2, ChevronLeft } from "lucide-react-native";
 
 import { api, VibeSearchResponse } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
@@ -69,6 +69,16 @@ export default function VibeSearch() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerRow}>
+          {!!dealId && (
+            <TouchableOpacity
+              testID="search-back"
+              onPress={() => (router.canGoBack() ? router.back() : router.replace(`/deal/${dealId}`))}
+              activeOpacity={0.85}
+              style={[styles.backBtn, { backgroundColor: colors.surfaceSecondary }]}
+            >
+              <ChevronLeft color={colors.onSurface} size={20} strokeWidth={2} />
+            </TouchableOpacity>
+          )}
           <View style={[styles.iconChip, { backgroundColor: colors.brandTertiary }]}>
             <Wand2 color={colors.brandPrimary} size={16} strokeWidth={2} />
           </View>
@@ -327,6 +337,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   dealBanner: {
     marginTop: spacing.md,
     padding: 12,

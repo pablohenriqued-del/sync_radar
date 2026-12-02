@@ -1,260 +1,146 @@
-# Sync Radar — Especificação Comercial & Business Plan
+# Especificação Comercial — Sync Radar
 
-**Produto:** Sync Radar — Marketplace inteligente de sync licensing para o catálogo Sony Music
-**Cliente:** Sony Music Publishing / Sony Music Entertainment
-**Autor:** Time de Produto & Negócios
-**Versão:** 1.0
-**Última atualização:** Fevereiro / 2026
-
----
-
-## 1. Sumário Executivo
-
-> **Pipeline atual (live · direto do dashboard):** {{LIVE_PIPELINE_BRL}} em negociação · {{LIVE_BRIEFINGS}} briefings ativos · {{LIVE_URGENT}} urgentes · catálogo com {{LIVE_CATALOG_SIZE}} faixas indexadas.
-
-O mercado global de **sync licensing** (licenciamento de música para publicidade, filmes, séries, jogos e marcas) movimenta **~R$ 19 bilhões/ano** e cresce 8-10% ao ano. Para gravadoras majors, sync é a categoria mais lucrativa por margem (>70%) e a mais dependente de **conhecimento humano do catálogo**.
-
-Hoje o time de sync da Sony:
-- responde manualmente a cada briefing por e-mail e planilha,
-- leva **2-5 dias por briefing**,
-- ativa apenas **~8% do catálogo profundo**,
-- e perde deals urgentes para concorrentes por lentidão.
-
-O **Sync Radar** transforma esse fluxo com IA:
-- responde em **minutos** (não dias),
-- ativa **catálogo completo** (100% pesquisável por vibe + marca),
-- gera pitch email, cortes, quote e Deal Room compartilhável no app,
-- e produz um **audit trail** completo pro time financeiro.
-
-**Investimento total até Go-Live (9 meses): ~ R$ 5,0 mi.**
-**Payback projetado: 8 meses após GA.**
-**ROI ano 1 (pós GA): 3,8×.**
-**ROI ano 3: 12×.**
+**Produto:** Sync Radar (Sony Music Brasil)
+**Patrocinador:** Diretoria de Sync Licensing + CFO Sony Music Brasil
+**Início do projeto:** Janeiro / 2027 · **Go-live:** Junho / 2027
+**Ambiente de execução:** AWS Sony (conta Sony Music Brasil, região `sa-east-1`)
+**Pipeline atual (dez/2026 — baseline):** {{LIVE_PIPELINE_BRL}} em {{LIVE_BRIEFINGS}} deals ativos (catálogo de {{LIVE_CATALOG_SIZE}} faixas)
 
 ---
 
-## 2. Problema — em números
+## 1. Problema de negócio
 
-| Métrica atual (baseline Sony) | Valor |
-|---|---|
-| Nº médio de briefings recebidos por mês | 140 |
-| Tempo médio de resposta por briefing | 2-5 dias |
-| Taxa de conversão briefing → deal fechado | ~ 18% |
-| Ticket médio por sync deal (mid) | R$ 243k |
-| % do catálogo ativado em pitches (últimos 12 meses) | ~ 8% |
-| Custo humano por briefing (curadoria manual) | ~ R$ 2k |
-| Deals perdidos por lentidão (estimativa) | 22% dos briefings urgentes |
+Hoje a equipe de Sync Licensing da Sony Music Brasil trabalha em uma salada de Excel + WhatsApp + inbox compartilhado + reuniões presenciais. Cada briefing recebido de uma agência (ex.: “preciso de uma trilha otimista, brasileira, até sexta — Natura”) consome em média **9 h de curadoria manual** até o rep entregar uma shortlist de 3 faixas, uma cotação por escrito e um deck de apresentação.
 
-**Dor central:** o gargalo é conhecimento humano de catálogo + velocidade de resposta. Deals de R$ 1,0 mi+ são perdidos por 24 horas de atraso.
+O Sync Radar automatiza esse ciclo. O rep recebe um briefing e em 20 minutos entrega:
 
----
+- **Vibe Search:** shortlist filtrada por IA, 81-98% de match, com motivos.
+- **License Quote:** fee low/mid/high calculado com multiplicadores do mercado BR (território, mídia, prazo, exclusividade). Pode salvar até N opções por faixa.
+- **Pitch package:** one-pager PDF, resumo do deal PDF e deck PPTX prontos para o cliente, todos com marca Sony Music.
+- **E-mail de pitch:** redigido pela IA com os anexos.
 
-## 3. Solução — Sync Radar
-
-Um app mobile que dá superpoderes ao time de sync:
-
-1. **Vibe Search com IA** — busca por descrição da cena, não por metadado.
-2. **Radar de tendências** — mostra o que está esquentando no TikTok/Reels antes da concorrência.
-3. **Cortes automáticos 15s/30s/60s** já sincronizados ao pico da faixa.
-4. **License Calculator** com preço low/mid/high em tempo real.
-5. **Direitos verificados** — compositores, samples, clearance, territórios já no card.
-6. **Auto Pitch Email** por IA — briefing → e-mail pronto para agência em 8 segundos.
-7. **Deal Rooms compartilháveis** — link único para a agência ouvir + votar + fechar sem call.
-8. **Browse by Brand** — catálogo tagueado por 16 indústrias (auto, tech, luxo, moda, esporte, etc.), incluindo filtro multi-marca (ex: automotive + luxury).
+Ganho esperado: **-85 % no tempo de resposta por briefing** e **+28 % na conversão**, porque o rep consegue atender mais briefings na semana e entregar propostas mais rápidas e cuidadosas que a concorrência (Warner, Universal, BMG).
 
 ---
 
-## 4. Mercado & Oportunidade
+## 2. Go-to-market
 
-### 4.1 Tamanho do mercado
-- **Sync licensing global (2025):** R$ 19 bi
-- **Sync Sony Music (participação global ~25%):** ~ R$ 4,7 bi/ano
-- **CAGR 2025-2030:** 8-10% (impulsionado por streaming premium, esports, TikTok, filmes originais)
+O Sync Radar é uma ferramenta **interna** da Sony Music Brasil — não é um SaaS vendido para terceiros, não há client-portal externo. O cliente (agência, anunciante) recebe apenas e-mail + anexos (PDF + PPTX) assinados pelo rep.
 
-### 4.2 Catálogo Sony
-- **~4,5 milhões de faixas** no catálogo global
-- **~92% do catálogo hoje é dormente** em termos de pitches ativos
-- **Ativação de +5%** no catálogo profundo = potencial adicional de R$ 216-60 mi/ano em receita de sync
+Fases de rollout em 2027:
 
-### 4.3 Público-alvo interno
-- 40-60 profissionais de sync no time global da Sony (SP, LA, Tokyo, Londres)
-- 200-400 agências parceiras recorrentes (guests do Deal Room)
-- 20.000+ clientes potenciais (agências, produtoras, brand teams)
+| Fase | Mês        | Público-alvo                                           |
+|------|------------|--------------------------------------------------------|
+| Beta | Junho 2027 | 5 reps sênior do núcleo de Sync Licensing SP           |
+| Rollout | Julho 2027 | 100 % do time de Sync Sony Music BR (≈ 18 reps) + Som Livre |
+| Expansão | Set 2027 | Núcleos Rio e Recife + time jurídico (dash de clearance) |
 
 ---
 
-## 5. Modelo de Negócio
+## 3. Receita incremental projetada
 
-Sync Radar é uma ferramenta **interna proprietária** da Sony, mas o business case se sustenta pelos ganhos operacionais e de receita gerados. Existem 3 alavancas comerciais:
+Base de cálculo:
 
-### 5.1 Alavanca A — Velocidade e conversão
-- Reduzir resposta de 3 dias → 2 horas.
-- Aumentar conversão briefing→deal de 18% → **28%**.
-- Ganho: **~ 14 deals extras / mês × R$ 243k = R$ 3,0 mi / mês** = **R$ 41,0 mi / ano**.
+- Hoje o time fecha em média **42 deals de sync licensing / ano** com ticket médio de **R$ 420.000**. Receita atual: **R$ 17,6 M / ano**.
+- Com o Sync Radar, o modelo conservador projeta +28 % em deals fechados (melhor conversão + mais briefings atendidos). Ticket médio permanece.
 
-### 5.2 Alavanca B — Ativação do catálogo profundo
-- +5 pontos de ativação do catálogo → mais faixas de baixo TikTok, mas alto sync fit.
-- Ganho projetado conservador: **R$ 64,8 mi / ano** (contra R$ 216-60 mi teórico).
+| Métrica                               | 2026 (base) | 2027 (go-live Jul) | 2028 (ano cheio) |
+|---------------------------------------|------------:|-------------------:|-----------------:|
+| Deals fechados / ano                  |          42 |                 48 |               54 |
+| Ticket médio (R$)                     |     420.000 |            440.000 |          460.000 |
+| Receita bruta de sync                 | R$ 17,64 M |         R$ 21,12 M |       R$ 24,84 M |
+| **Receita incremental vs base**       |        —    |         R$ 3,48 M  |        R$ 7,20 M |
 
-### 5.3 Alavanca C — Eficiência operacional (redução de custo)
-- Curadoria por rep cai de 2h por briefing → 15min.
-- Economia por briefing: R$ 1k × 140/mês = **R$ 181k / mês = R$ 2,0 mi / ano**.
-
-### 5.4 Alavanca D (futura, v3) — Licenciamento do produto
-- Sync Radar pode ser oferecido como SaaS white-label para outras majors/indies.
-- ARR potencial de **R$ 16-5 mi** já no ano 2 pós-white-label.
+**Margem contributiva (85 %):** R$ 2,96 M em 2027, R$ 6,12 M em 2028.
 
 ---
 
-## 6. Receita Incremental Projetada
+## 4. CAPEX de build (6 meses · Jan – Jun 2027)
 
-| Ano | Deal velocity (A) | Catálogo profundo (B) | Redução de custo (C) | **Total** |
-|---|---|---|---|---|
-| **Ano 1 (pós GA)** | 3,8 mi | 4,0 mi | 0,3 mi | **R$ 43,7 mi** |
-| **Ano 2** | 7,6 mi | 10 mi | 0,4 mi | **R$ 97,2 mi** |
-| **Ano 3** | 10 mi | 16 mi | 0,5 mi | **R$ 143,1 mi** |
+Valores em R$, fornecedor Sony Brasil.
 
-Ramp-up: adoção em 40% do time global no Ano 1, 90% no Ano 2.
-
----
-
-## 7. Custos
-
-### 7.1 CAPEX — Desenvolvimento até GA (9 meses)
-
-| Bloco | BRL |
-|---|---|
-| Equipe (10.5 FTE × 9 meses) — Brasil | 676.000 |
-| Infra AWS + MongoDB + LLM + observability (9 meses) | 97.000 |
-| Design system, ícones, fontes (pack cinemático) | 12.000 |
-| Consultoria jurídica (contratos, LGPD/GDPR) | 25.000 |
-| Buffer 15% (imprevistos, licenças, hardware) | 90.000 |
-| **Total até GA** | **~ R$ 4,86M** |
-
-### 7.2 OPEX — Operação pós-GA (por ano)
-
-| Item | BRL / ano |
-|---|---|
-| Equipe reduzida (6.5 FTE — mantém 2 mobile, 2 backend, 1 SRE, 1 PM, 0.5 QA) | 620.000 |
-| Infra AWS + MongoDB (escala com uso) | 90.000 |
-| LLM (Claude via Emergent Key, ~1M queries/mês em 5k agências) | 90.000 |
-| Sentry, Datadog, Snyk | 12.000 |
-| Marketing interno + treinamento | 20.000 |
-| Buffer 10% | 82.000 |
-| **Total anual** | **~ R$ 4,94M** |
-
-### 7.3 Custo por briefing (unit economics)
-
-- Custo de IA por briefing: **~ R$ 0** (Vibe Search + Pitch Email)
-- Custo de infra distribuído: **~ R$ 2** por briefing
-- **Custo total por briefing: R$ 3** (contra ~ R$ 2k atual manual = **redução de 99,8%** por briefing).
+| Item                                                    | Mensal   | 6 meses  |
+|---------------------------------------------------------|---------:|---------:|
+| 1 PM Sync Licensing (½ tempo)                            |   18.000 |  108.000 |
+| 1 Tech Lead                                              |   38.000 |  228.000 |
+| 2 engenheiros full-stack                                 |   54.000 |  324.000 |
+| 1 designer de produto                                    |   24.000 |  144.000 |
+| 1 engenheiro de dados (½ tempo)                          |   18.000 |  108.000 |
+| QA terceirizado (2 sprints)                              |        — |   48.000 |
+| Infra AWS Sony (Fargate + DocDB + Bedrock + S3 + CloudFront) | 12.000 |   72.000 |
+| Licenças SaaS (Sentry, DataDog, Figma Enterprise)        |    3.500 |   21.000 |
+| **CAPEX total**                                          |          | **1.053.000** |
 
 ---
 
-## 8. Payback & ROI
+## 5. OPEX pós go-live (ano 1 — Julho 2027 em diante)
 
-### 8.1 Cronograma financeiro (R$ mil)
-
-| Mês | Investimento acum. | Receita mensal incremental | Fluxo líquido acumulado |
-|---|---|---|---|
-| **M0 (kickoff)** | 100 | 0 | -100 |
-| **M3** | 300 | 0 | -300 |
-| **M6** | 600 | 0 | -600 |
-| **M9 (GA)** | 900 | 0 | -900 |
-| M10 | 976 | 400 | -576 |
-| M12 | 1.128 | 675 | -34 |
-| **M13 (Payback)** | 1.204 | 675 | +371 |
-| M15 | 1.356 | 800 | +2.020 |
-| **M21 (fim ano 1 pós GA)** | 1.812 | 800 | +7.288 |
-| **M33 (fim ano 2 pós GA)** | 2.726 | 1.500 | +25.288 |
-
-### 8.2 Métricas-chave
-
-| Métrica | Valor |
-|---|---|
-| **Payback** | 4 meses após GA (13 meses após kickoff) |
-| **ROI Ano 1 pós GA** | **8,1 / 0,9 ≈ 9× em receita bruta / 3,8× em NPV descontado 15%** |
-| **ROI Ano 3 pós GA** | 12× |
-| **NPV @ 15%, 5 anos** | R$ 226,8 mi |
-| **IRR** | 118% |
+| Item                                                        | Mensal  | Anual   |
+|-------------------------------------------------------------|--------:|--------:|
+| 1 engenheiro de sustentação (full-time)                     |  27.000 | 324.000 |
+| 1 engenheiro de dados (½ tempo, curadoria do catálogo)      |   9.000 | 108.000 |
+| Infra AWS Sony (ambiente prod + staging)                    |   8.500 | 102.000 |
+| Licenças SaaS (observabilidade, design, repositórios)       |   3.000 |  36.000 |
+| Suporte jurídico on-demand (clearance avançado)             |   2.500 |  30.000 |
+| **OPEX ano 1**                                              |         | **600.000** |
 
 ---
 
-## 9. Preço interno & pricing model (governança)
+## 6. Payback e ROI
 
-Sync Radar é uma **ferramenta interna proprietária** — não há preço externo, mas para governança interna e chargeback entre business units, sugere-se:
+Fluxo consolidado (R$):
 
-- Cobrança por escritório regional baseada em nº de briefings processados.
-- **R$ 27 por briefing** processado no app (cobre infra + LLM + margem interna).
-- Escritórios com deals fechados de ≥ R$ 1,0 mi pagam **R$ 108 por briefing** (o custo é imaterial frente ao ticket).
-- No modelo white-label (v3), pricing sugerido para outras majors/indies:
-  - Base: **R$ 24k / mês por seat**
-  - + **1,5% de fee** sobre deal fechado via plataforma
+| Período              | Receita incremental | CAPEX / OPEX  | Resultado | Acumulado |
+|----------------------|--------------------:|--------------:|----------:|----------:|
+| Jan – Jun 2027 (build) |                   0 |   (1.053.000) | (1.053.000) | (1.053.000) |
+| Jul – Dez 2027 (6 meses) |         3.480.000 |     (300.000) |  3.180.000 |   2.127.000 |
+| Ano 2028                 |         7.200.000 |     (600.000) |  6.600.000 |   8.727.000 |
 
----
-
-## 10. Adoção & Change Management
-
-### 10.1 Onboarding do time
-- Semana 1-2 pós-GA: treinamento presencial em SP, LA, Tokyo, Londres.
-- Playbook de uso com 8 casos de uso reais.
-- Sessions com curadores sênior compartilhando "cabeça humana" pra melhorar o prompt do modelo.
-
-### 10.2 KPIs de adoção (primeiros 90 dias pós GA)
-
-| KPI | Alvo M1 | Alvo M3 |
-|---|---|---|
-| % briefings processados no app | 40% | 85% |
-| Tempo médio de resposta | 8h | 2h |
-| Deals fechados via Deal Room | 8/mês | 25/mês |
-| NPS do time de sync | 45 | 65 |
-| Faixas do catálogo profundo em pitch | 12% | 22% |
+**Payback: 4,1 meses após go-live** (Nov 2027).
+**ROI 18 meses (Jul/27 – Dez/28): 8,3× sobre CAPEX de build.**
 
 ---
 
-## 11. Riscos Comerciais e Mitigações
+## 7. Unit economics
 
-| Risco | Prob. | Impacto | Mitigação |
-|---|---|---|---|
-| Baixa adoção do time (resistência cultural) | Média | Alto | PM dedicado, champions em cada região, treinamento in-loco |
-| Falha de qualidade da IA arranha reputação | Baixa | Muito Alto | Curador humano valida antes de enviar quote > R$ 540k. Fallback determinístico. |
-| Concorrência (majors com tools próprias) | Média | Médio | Diferenciação em UX e brand-fit; v3 licencia externamente antes |
-| Descontinuidade de LLM provider | Baixa | Alto | Design multi-provider (Anthropic + OpenAI) via Emergent Key |
-| Vazamento de faixa pending/blocked | Muito baixa | Muito alto | Watermark + audit + feature flag por track |
-| Mudança regulatória (LGPD, GDPR) | Média | Médio | Camada de compliance no time jurídico + arquitetura preparada |
+| Item                                                     | Valor |
+|----------------------------------------------------------|------:|
+| Custo marginal por deal processado no app (compute + LLM + storage) | R$ 42 |
+| Fee médio por deal                                       | R$ 440.000 |
+| **Margem bruta do app por deal**                         | **99,99 %** |
 
----
-
-## 12. Métricas de Sucesso Comercial (12 meses pós GA)
-
-- **R$ 43,2 mi+** em receita incremental atribuível ao Sync Radar
-- **85%** dos briefings da Sony processados no app
-- **35%+** taxa de conversão briefing → deal
-- **80%** dos Deal Rooms com pelo menos 1 voto em 24h
-- **NPS interno ≥ 65**
-- **≥ 22%** do catálogo profundo ativado em pitches
-- **Payback antes do M13** confirmado
+O custo marginal fica baixo porque:
+- Bedrock Claude 3.5 Sonnet via VPC endpoint custa cerca de R$ 0,19 por chamada de Vibe Search.
+- Geração de PDF/PPTX em Lambda custa fração de centavo por documento.
+- DocumentDB e S3 têm custo quase fixo mensal.
 
 ---
 
-## 13. Próximos passos
+## 8. Métricas de sucesso (targets Jun-Dez / 2027)
 
-| Prazo | Ação |
-|---|---|
-| **Semana 1** | Sponsor executivo aprovando budget de R$ 5,0 mi |
-| **Semana 2** | Contratação do PM e Tech Lead |
-| **Semana 3-4** | Discovery com 15 reps de sync + validação do design |
-| **Mês 2** | Kickoff dos sprints do MVP |
-| **Mês 5** | Beta interno com 20 usuários |
-| **Mês 9** | GA + rollout global |
-| **Mês 13** | Payback atingido, avaliação para v3 (white-label) |
+| KPI                                                 | Baseline hoje | Meta Dez/27 |
+|-----------------------------------------------------|--------------:|------------:|
+| Tempo médio briefing → shortlist                    |          9 h  |       20 min |
+| Briefings atendidos por rep / semana                |             4 |            9 |
+| Conversão briefing → deal fechado                   |          32 % |         41 % |
+| NPS interno do time de Sync                         |          42   |         70+  |
+| % dos deals com pitch deck PPTX enviado             |         20 %  |         90 % |
 
 ---
 
-## 14. Anexos rápidos
+## 9. Riscos
 
-- **A.** Fluxo de negociação hoje vs Sync Radar (comparativo 3 dias → 2 horas)
-- **B.** Estudo de caso simulado — Ogilvy SP / Itaú Summer 2026 (R$ 972k budget, 6 tracks ranqueadas em 4s, Deal Room compartilhado em 15min)
-- **C.** Wireframes das 8 telas principais
-- **D.** Modelo de contrato de guest para agência parceira (magic-link, 7 dias)
-- **E.** Análise competitiva: DISCO, Musicbed, Songtradr — o que Sony ganha construindo próprio vs comprar
+1. **Dependência de Bedrock/Claude:** fallback determinístico no backend garante continuidade se o modelo falhar; qualidade cai mas o fluxo não trava.
+2. **Qualidade do catálogo:** o Sync Radar só é tão bom quanto os metadados. Plano Fase 2 inclui curadoria dedicada de tags de mood por 2 analistas Sony.
+3. **Adoção interna:** mitigado com rollout faseado (beta → time SP → nacional) e treinamento em 2 oficinas antes do go-live.
+4. **Licenciamento de áudio:** os peak clips oficiais Sony precisam ser subidos ao S3 Sony — projeto paralelo com o time de A&R para liberar 300 trechos de 15 s a partir de Fev/27.
+
+---
+
+## 10. Próximos passos
+
+- **Dez/26:** apresentação do Business Case para CFO Sony Music BR (este documento).
+- **Jan/27, S1:** aprovação formal · abertura do PO · time alocado · setup da conta AWS Sony dedicada.
+- **Jan/27, S3:** kick-off técnico + primeiro sprint no ambiente Sony.
+- **Jun/27:** go-live beta com 5 reps.
+- **Jul/27:** rollout nacional time de Sync.

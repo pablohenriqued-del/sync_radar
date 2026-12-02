@@ -1,383 +1,282 @@
-# Sync Radar — Especificação Técnica
+# Especificação Técnica — Sync Radar
 
-**Produto:** Sync Radar — Marketplace inteligente de sync licensing para o catálogo Sony Music
-**Autor:** Time de Produto & Engenharia
-**Versão:** 1.0
-**Última atualização:** Fevereiro / 2026
-
----
-
-## 1. Visão Geral
-
-**Problema.** O time de sync licensing da Sony recebe briefings criativos (agências de publicidade, produtoras de filme/série, estúdios de jogos, marcas) por e-mail. Alguém do time vasculha o catálogo "de memória" ou em planilhas, sugere 5-10 músicas e negocia preço. O ciclo leva dias — enquanto o cliente precisa decidir em horas. Grande parte do catálogo (faixas antigas e artistas menores) nunca é considerada porque ninguém lembra que existe.
-
-**Solução.** App mobile B2B que:
-1. Recebe briefings em linguagem natural.
-2. Usa IA (Claude Sonnet 4.6) para casar o brief com o catálogo inteiro em segundos, com justificativa por match.
-3. Gera cortes automáticos de 15s/30s/60s sincronizados ao pico da faixa.
-4. Calcula licença em tempo real (território × mídia × duração × exclusividade).
-5. Verifica direitos, compositores, samples e clearance automaticamente.
-6. Escala o "ouvido" de um curador experiente pra qualquer pessoa do time.
-7. Gera Deal Rooms compartilháveis para as agências votarem antes da call.
-8. Dispara Pitch Emails prontos por IA.
+**Produto:** Sync Radar (Sony Music Brasil)
+**Dono do produto:** Diretoria de Sync Licensing — Sony Music Brasil
+**Início do projeto:** Janeiro / 2027
+**Status:** especificação para aprovação da engenharia Sony
+**Ambiente de execução:** AWS Sony (conta corporativa Sony Music Brasil, região `sa-east-1` São Paulo, com fallback multi-AZ em `us-east-1`)
 
 ---
 
-## 2. Arquitetura de Alto Nível
+## 1. Sumário executivo
+
+O Sync Radar é uma plataforma mobile-first para o time de Sync Licensing da Sony Music Brasil. Ele automatiza o trabalho de prospecção ("qual música da nossa casa cabe no filme de 30s da Natura?"), precificação (cálculo de fees de sync com multiplicadores) e empacotamento (one-pager, resumo do deal e deck de apresentação para o cliente), tudo em um só app que roda dentro do perímetro AWS da Sony.
+
+---
+
+## 2. Arquitetura dentro da AWS Sony
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                    Mobile Client (Expo)                  │
-│   React Native · Expo Router · Reanimated · Skia (v2)    │
-└──────────────┬──────────────────────────┬────────────────┘
-               │ HTTPS/JSON               │ WebSocket (v2)
-               ▼                          ▼
-┌──────────────────────────────────────────────────────────┐
-│         API Gateway (AWS API Gateway / ALB)              │
-└──────────────┬──────────────────────────┬────────────────┘
-               │                          │
-               ▼                          ▼
-     ┌──────────────────┐        ┌────────────────────┐
-     │  FastAPI service │        │ AI Orchestrator    │
-     │  (ECS Fargate)   │──────▶ │ Emergent LLM Key   │
-     │                  │        │ Claude Sonnet 4.6  │
-     └──────┬───────────┘        └────────────────────┘
-            │
-   ┌────────┴──────────┬──────────────┬─────────────────┐
-   ▼                   ▼              ▼                 ▼
-┌────────┐       ┌──────────┐   ┌───────────┐   ┌────────────────┐
-│MongoDB │       │ Postgres │   │ OpenSearch│   │ AWS S3         │
-│        │       │  (RDS)   │   │  (Vector) │   │ (audio + art)  │
-│rooms,  │       │ rights,  │   │ audio     │   │ auto-cuts,     │
-│votes,  │       │ deals,   │   │ embeddings│   │ waveforms      │
-│events  │       │ pipeline │   │           │   │                │
-└────────┘       └──────────┘   └───────────┘   └────────────────┘
-                                        ▲
-                                        │
-                                  ┌───────────────┐
-                                  │ AWS Lambda    │
-                                  │ auto-cut +    │
-                                  │ audio embed   │
-                                  └───────────────┘
++--------------------------------------------------------+
+|                    App móvel Expo                      |
+|   iOS / Android / Web  →  Amazon CloudFront + S3       |
++--------------------------------------------------------+
+                        |  HTTPS
+                        v
++--------------------------------------------------------+
+|  ALB (Sony VPC) → ECS Fargate (API FastAPI, sa-east-1) |
+|  Autoscale: 2-8 tasks · health-check /api/dashboard    |
++--------------------------------------------------------+
+         |              |              |             |
+         v              v              v             v
+   DocumentDB      S3 (docs,       Amazon Bedrock   SQS + Lambda
+   (Mongo-compat)  mp3 clips,      (Claude 3.5)     (jobs assíncronos
+   catálogo +      PDFs/PPTX)       + Nova          — render PDF/PPTX)
+   deals + quotes  Signed URLs
 ```
 
----
+**Decisões de arquitetura:**
 
-## 3. Stack Tecnológica
-
-### 3.1 Frontend Mobile
-| Camada | Tecnologia | Motivo |
-|---|---|---|
-| Framework | Expo (SDK 57) + React Native 0.86 | Cross-platform iOS + Android + Web; iteração rápida |
-| Roteamento | Expo Router (file-based) | Deep linking nativo, deal room compartilhável |
-| Estado assíncrono | @tanstack/react-query | Cache automático, refetch inteligente, offline-first |
-| Animações | react-native-reanimated 4 + Skia (v2) | 60fps na waveform, transições cinemáticas |
-| UI | Componentes nativos + expo-blur (glassmorphism) + expo-linear-gradient | Estética "6 Glass / Luxe DARK" da spec de design |
-| Ícones | lucide-react-native (SVG puro) | Sem linking nativo, funciona em Expo Go |
-| Áudio (v1) | expo-audio (background playback) | Preview real dos cortes |
-| Haptics | expo-haptics | Feedback tátil em ações-chave |
-| Segurança | expo-secure-store | Tokens em keychain/keystore |
-
-### 3.2 Backend API
-| Camada | Tecnologia |
-|---|---|
-| Runtime | Python 3.11, FastAPI 0.110 + Uvicorn |
-| Orquestração LLM | emergentintegrations (Anthropic Claude Sonnet 4.6) |
-| DB principal | MongoDB (Motor async) — deal rooms, votos, eventos |
-| DB relacional | PostgreSQL (RDS) — direitos, contratos, pipeline financeiro |
-| Busca vetorial | OpenSearch com dimensão 1024 (embeddings de áudio) |
-| Filas | Amazon SQS (jobs de auto-cut, embeddings) |
-| Storage | Amazon S3 (áudio original, cortes gerados, artworks, waveforms) |
-| Processamento áudio | AWS Lambda + MediaConvert / Elastic Transcoder |
-| Auth (v1) | JWT curto + refresh; Okta/Azure AD SSO para o time interno |
-| Auth (guest v1) | Magic-link com validade de 7 dias, sem senha (Deal Room) |
-| Observabilidade | Sentry + CloudWatch + Datadog APM |
-
-### 3.3 CI/CD & Infra
-- **GitHub Actions** → build, test, lint, security scan → deploy
-- **ECS Fargate** (multi-AZ, autoscaling 2-20 tasks)
-- **Terraform** para IaC
-- **EAS Build** para binários iOS/Android
+- **Compute:** ECS Fargate (não EC2) — zero servidor para gerenciar, scale-to-zero fora do horário comercial BR.
+- **DB:** Amazon DocumentDB (compatível com MongoDB 5.0). Mantém a mesma camada que o MVP já roda localmente; zero re-escrita de queries.
+- **LLM:** Amazon Bedrock dentro da VPC Sony — chama Anthropic Claude 3.5 Sonnet para o Vibe Search e Pitch E-mail sem expor briefings/dados do catálogo fora do perímetro Sony.
+- **Áudio dos peak clips (15 s por faixa):** subido para `s3://sony-sync-radar-prod/clips/<track_id>.mp3`; servido via CloudFront com Signed URL válido por 1 hora.
+- **Documentos gerados (One-pager PDF, Resumo PDF, Deck PPTX):** worker Lambda consome mensagens da fila SQS, renderiza com WeasyPrint + python-pptx, grava em S3, retorna URL assinada.
+- **Autenticação:** login único via Sony Okta (OIDC) — fase 2. MVP atual sem login.
+- **Observabilidade:** CloudWatch Logs + X-Ray trace + alarms em PagerDuty.
+- **CI/CD:** GitHub Actions do org Sony → push image para ECR → ECS blue/green via CodeDeploy.
 
 ---
 
-## 4. Modelo de Dados
+## 3. Stack técnica
 
-### 4.1 MongoDB — `deal_rooms`
+| Camada            | Tecnologia                                             |
+|-------------------|--------------------------------------------------------|
+| Mobile            | Expo SDK 58 · React Native · TypeScript               |
+| Navegação         | expo-router (file-based)                              |
+| Estado remoto     | @tanstack/react-query                                 |
+| Áudio             | expo-audio (15 s snippet a partir de `peak_moment_sec`)|
+| Drag & drop       | react-native-draggable-flatlist + reanimated          |
+| Backend           | Python 3.11 · FastAPI · uvicorn                       |
+| LLM               | AWS Bedrock (Claude 3.5 Sonnet) via SDK boto3         |
+| Banco             | Amazon DocumentDB (Mongo 5.0)                         |
+| Documentos        | WeasyPrint (PDF) · python-pptx (PPTX)                 |
+| Object storage    | S3 + CloudFront Signed URL                            |
+| Filas/jobs        | Amazon SQS + Lambda                                    |
+| Infra como código | Terraform (módulos reutilizáveis Sony)                |
+| CI/CD             | GitHub Actions org Sony · ECR · CodeDeploy            |
+
+---
+
+## 4. Regras de negócio
+
+### 4.1 Vibe Search — como calculamos o % de match
+
+O Vibe Search recebe um briefing em texto livre do rep (“algo caloroso, brasileiro, sol, otimista, 30 s — cliente Natura, Dia das Mães”) e devolve 6 a 10 faixas do catálogo com um **percentual de compatibilidade de 81 a 98**.
+
+Pipeline da IA:
+
+1. **Pré-processamento:** o backend monta o prompt com o briefing + resumo do catálogo (apenas os campos que importam: artista, título, mood, gênero, BPM, ano, tier, descrição) — nunca envia áudio, royalties ou dados pessoais.
+2. **Chamada ao modelo:** Claude 3.5 Sonnet via Bedrock devolve JSON com `track_id`, `confidence` (0-100) e `reasons` (2-3 motivos textuais por faixa).
+3. **Validação:** o backend remove matches < 81 (regra de qualidade mínima Sony), ordena em decrescente, descarta duplicadas.
+4. **Fallback determinístico:** se o modelo falhar ou devolver < 3 matches válidos, o backend faz um ranking baseado em overlap de palavras-chave entre briefing e campos do catálogo. Os scores do fallback ficam entre 81 e 90 e usam jitter por índice para garantir variação (sem empates).
+
+### 4.2 Fee base e tiers de catálogo
+
+Toda faixa do catálogo tem um `tier` e um `base_price_brl`. O tier é a marcação editorial da curadoria Sony:
+
+| Tier            | Descrição                                               | Faixa base (R$) |
+|-----------------|---------------------------------------------------------|-----------------|
+| `international` | Artista internacional Sony para uso no Brasil           | 480.000 – 1.150.000 |
+| `classic-br`    | Catálogo clássico Sony BR (Roberto Carlos, Djavan, Capital Inicial) | 300.000 – 650.000 |
+| `hits-br`       | Hits atuais Sony/Som Livre (Luan Santana, Ludmilla, Marília) | 200.000 – 480.000 |
+| `mid`           | Demais faixas do catálogo                               | 120.000 – 240.000 |
+
+**Nota:** o `base_price_brl` já representa a “entrada” do fee — equivalente a uma licença de **6 meses · Brasil · Digital · não-exclusivo**. A partir daí, aplicamos multiplicadores.
+
+### 4.3 Multiplicadores de cotação
+
+Fórmula final do fee central (`mid`):
+
+```
+fee_mid = base_price_brl
+        × território
+        × mídia
+        × prazo
+        × exclusividade
+```
+
+A faixa de negociação (`low` / `high`) usa:
+
+```
+low  = fee_mid × 0.82
+high = fee_mid × 1.25
+```
+
+| Fator           | Valor       | Multiplicador |
+|-----------------|-------------|---------------|
+| Território      | Brasil      | 1,00× |
+|                 | Brasil + Lusofonia | 1,15× |
+|                 | LATAM       | 1,35× |
+|                 | Mundial     | 1,90× |
+|                 | Regional / Estadual | 0,35× |
+|                 | Capital única | 0,20× |
+| Mídia           | Cinema      | 1,30× |
+|                 | TV aberta   | 1,00× |
+|                 | Streaming   | 0,90× |
+|                 | Game        | 0,70× |
+|                 | TV fechada  | 0,70× |
+|                 | OOH         | 0,60× |
+|                 | Digital     | 0,55× |
+|                 | Redes Sociais | 0,40× |
+|                 | Rádio       | 0,40× |
+| Prazo           | 3 meses     | 0,70× |
+|                 | 6 meses     | 1,00× |
+|                 | 12 meses    | 1,60× |
+|                 | 24 meses    | 2,40× |
+|                 | 60 meses    | 4,00× |
+| Exclusividade   | Não-exclusivo | 1,00× |
+|                 | Exclusivo por categoria | 1,80× |
+|                 | Totalmente exclusivo | 3,50× |
+
+### 4.4 Workflow de um deal
+
+```
+Faixa escolhida
+     │
+     ▼
+Deal Picker  ─► (a) anexar a deal existente
+             └─► (b) criar deal novo (cliente, campanha, briefing, budget, deadline,
+                     mídia, território, prazo, exclusividade)
+                       │
+                       ▼
+                 Deal Detail  (persistente em DocumentDB)
+                       │
+         ┌─────────────┼─────────────────────────────┐
+         ▼             ▼                             ▼
+   License Quote  Pitch (2 passos)             Editar deal
+   (salvar 1..N  1. gera 3 docs:               (status, deadline,
+    opções pro    • One-pager PDF              campos livres)
+    cliente)      • Resumo do deal PDF
+                  • Deck de apresentação PPTX
+                  2. gera e-mail IA referenciando
+                     os anexos
+```
+
+### 4.5 Kanban
+
+- 4 colunas fixas: `urgente`, `em-negociação`, `shortlist`, `fechado`.
+- Reordenação dentro da coluna via drag-and-drop (long-press + arrastar).
+- Transição entre colunas via botão “Mover” no card (menu de ações nativo).
+- Briefings-modelo (não-custom) **não** podem ser movidos nem editados — só servem de template para criar deals custom.
+- Card marca com borda vermelha + badge quando o `deadline` cai em ≤ 7 dias.
+
+### 4.6 Documentos executivos
+
+Cada deal mantém uma lista `generated_docs` em DocumentDB. Quando o rep gera um pacote novo para uma faixa, o pacote anterior **daquela faixa** é removido (sobrescrevendo). Pacotes de outras faixas do mesmo deal permanecem.
+
+Cada pacote contém 2 ou 3 documentos:
+
+- `onepager` — PDF detalhado da faixa, com cálculo do fee explicado.
+- `deal_brief` — PDF com o resumo do deal e das faixas selecionadas.
+- `pitch_deck` — PPTX com capa, briefing, uma faixa por slide (ficha + fee calculado) e slide de próximos passos.
+
+Todos os PDFs usam marca Sony Music (vermelho `#D91627`, tipografia Helvetica Neue). O PPTX tem 13,33 × 7,5 polegadas (16:9 widescreen padrão).
+
+---
+
+## 5. Modelo de dados (DocumentDB)
+
+**`catalog`** (300 faixas · imutável, versionado por releases de curadoria):
 ```json
-{
-  "_id": ObjectId,
-  "code": "T4TYW4",           // 6 chars, alphabet sem 0/O/1/I
-  "briefing_id": "brf_002",
-  "track_ids": ["trk_011", "trk_006", "trk_001"],
-  "quotes": [
-    {
-      "track_id": "trk_011",
-      "quote_low": 32300, "quote_mid": 38000, "quote_high": 45600,
-      "votes_up": 4, "votes_down": 1
-    }
-  ],
-  "created_at": "2026-02-10T09:14:22Z",
-  "expires_at": "2026-02-17T09:14:22Z",
-  "creator_email": "rep@sonymusic.com",
-  "audit_log": [
-    { "actor": "guest:abc", "action": "vote_up", "track_id":"trk_011", "at":"..." }
-  ]
-}
+{ "id": "trk_010", "title": "Verdinha", "artist": "Ludmilla",
+  "tier": "hits-br", "base_price_brl": 213774,
+  "mood": ["poderoso", "urbano", "festa"], ... }
 ```
 
-### 4.2 PostgreSQL — `tracks` (fonte de verdade dos direitos)
-```sql
-CREATE TABLE tracks (
-  id            VARCHAR(16) PRIMARY KEY,
-  title         VARCHAR(200) NOT NULL,
-  artist        VARCHAR(200) NOT NULL,
-  year          SMALLINT,
-  duration_sec  INT,
-  genre         VARCHAR(80),
-  publisher     VARCHAR(120),
-  clearance_status VARCHAR(24), -- clear | pending | blocked
-  base_price_usd INT,
-  metadata_json JSONB,          -- mood, energy, bpm, composers, samples...
-  brand_categories TEXT[],      -- postgres array
-  s3_audio_key  VARCHAR(400),
-  s3_artwork_key VARCHAR(400),
-  updated_at    TIMESTAMPTZ DEFAULT now()
-);
-
-CREATE INDEX idx_tracks_brands ON tracks USING GIN (brand_categories);
-CREATE INDEX idx_tracks_meta ON tracks USING GIN (metadata_json);
-```
-
-### 4.3 OpenSearch — `catalog_embeddings`
+**`deals`** (custom, criados no app):
 ```json
-{
-  "track_id": "trk_011",
-  "audio_embedding": [1024-float array],
-  "lyric_embedding": [1024-float array],
-  "brand_categories": ["automotive","luxury","film-trailer"],
-  "mood_flat": ["nostalgic","romantic","tokyo","80s"]
-}
+{ "id": "deal_6b79a9a30d", "client": "Natura", "project": "Dia das Mães 2027",
+  "status": "em-negociação", "deadline": "2027-03-15",
+  "budget_brl": 950000, "territory": "Brasil", "media": "TV + Digital",
+  "duration_months": 6, "exclusivity": "não-exclusivo",
+  "matched_tracks": ["trk_010", "trk_051"],
+  "saved_quotes": [ { "id": "quote_...", "track_id": "trk_010",
+                      "option_label": "Opção 1", "mid_brl": 342038, ... } ],
+  "generated_docs": [ { "id": "pkg_...", "track_id": "trk_010",
+                        "documents": [ ... ], "generated_at": "..." } ],
+  "created_at": "...", "updated_at": "..." }
 ```
 
-### 4.4 PostgreSQL — `deals` (pipeline financeiro)
-Colunas: `id, briefing_id, track_id, agency, campaign, quoted_usd, closed_usd, status (open/won/lost), owner, created_at, closed_at`.
+**`briefings`** (templates built-in, não editáveis): mesma estrutura, sem `saved_quotes` nem `generated_docs`.
 
 ---
 
-## 5. Endpoints da API (`/api`)
+## 6. Endpoints principais
 
-| Método | Rota | Descrição |
-|---|---|---|
-| GET | `/` | Health + tamanho do catálogo |
-| GET | `/dashboard` | KPIs (pipeline, urgentes, ganhos) |
-| GET | `/tracks?brand=<id>&brands=<a,b>&mode=all\|any&genre=&mood=` | Catálogo filtrado (multi-brand incluído) |
-| GET | `/tracks/{id}` | Faixa detalhada |
-| GET | `/trends` | Top 12 trending (TikTok/Reels/Shorts) |
-| GET | `/brands` | 16 categorias com contagem |
-| GET | `/brands/{id}` | Faixas da categoria |
-| GET | `/briefings` | Pipeline de briefings |
-| GET | `/briefings/{id}` | Briefing enriquecido |
-| POST | `/vibe-search` | IA: brief → 6 matches com justificativa |
-| POST | `/license/quote` | Preço low/mid/high por parâmetros |
-| POST | `/pitch-email` | IA: gera e-mail pronto para agência |
-| POST | `/deal-rooms` | Cria sala compartilhável |
-| GET | `/deal-rooms/{code}` | Visualização pública da sala |
-| POST | `/deal-rooms/{code}/vote` | Voto up/down por faixa |
-
-### 5.1 Contratos-chave
-
-**`POST /api/vibe-search`**
-```json
-// req
-{ "brief": "nostálgico anos 80 comercial de carro 30s", "max_results": 6 }
-// res
-{
-  "brief": "...",
-  "summary": "80s nostalgia meets automotive confidence...",
-  "matches": [
-    { "track_id": "trk_001", "confidence": 94,
-      "reasons": ["Synthwave chorus lifts perfectly for a 30s hook", "Auto+luxury brand DNA"],
-      "hook_moment_sec": 62 }
-  ]
-}
-```
-
-**`POST /api/license/quote`** — retorna `base_price_usd, low_usd, mid_usd, high_usd, multiplier, breakdown{territory,media,duration,exclusivity}`.
+| Método  | Rota                                           | Uso |
+|---------|------------------------------------------------|-----|
+| GET     | `/api/dashboard`                               | Métricas gerais do pipeline |
+| GET     | `/api/tracks`                                  | Catálogo (com filtros opcionais) |
+| GET     | `/api/tracks/{id}`                             | Detalhe da faixa |
+| POST    | `/api/vibe-search`                             | Busca semântica → matches ordenados |
+| POST    | `/api/license/quote`                           | Cálculo de fee (low/mid/high) |
+| GET     | `/api/deals`                                   | Pipeline unificado (deals + briefings) |
+| GET     | `/api/deals/{id}`                              | Detalhe do deal com faixas + cotações + docs |
+| POST    | `/api/deals`                                   | Criar deal custom |
+| PATCH   | `/api/deals/{id}`                              | Editar qualquer campo (status, deadline, etc) |
+| POST    | `/api/deals/{id}/tracks`                       | Anexar faixa |
+| DELETE  | `/api/deals/{id}/tracks/{track_id}`            | Remover faixa |
+| POST    | `/api/deals/{id}/quotes`                       | Salvar opção de cotação |
+| GET     | `/api/deals/{id}/docs`                         | Listar pacotes gerados |
+| POST    | `/api/pitch-package`                           | Gerar 3 documentos do pitch |
+| GET     | `/api/pitch-package/{track_id}/onepager.pdf`   | One-pager PDF |
+| GET     | `/api/pitch-package/deal/{deal_id}.pdf`        | Resumo PDF |
+| GET     | `/api/pitch-package/deal/{deal_id}.pptx`       | Deck PPTX |
+| POST    | `/api/pitch-email`                             | E-mail IA gerado para pitch |
 
 ---
 
-## 6. Lógica de IA
+## 7. Cronograma
 
-### 6.1 Vibe Search (Claude Sonnet 4.6)
-1. Construção do system prompt com o catálogo compactado (100 faixas com brand + mood + descrição).
-2. Instrução para retornar **apenas JSON**.
-3. Ponderação obrigatória de `brand_categories` quando a categoria aparece no brief.
-4. Fallback determinístico por keyword scoring caso a chamada LLM falhe (mood +3, gênero +2, brand +4).
-5. Validação: descarta track_ids fora do catálogo, trunca reasons, garante `hook_moment_sec` fallback.
+Início: **Janeiro / 2027.** Equipe mínima: 1 PM (Sony), 1 Tech Lead, 2 engenheiros full-stack, 1 designer, 1 engenheiro de dados meio-período.
 
-### 6.2 Auto Pitch Email
-- Contexto injetado: nome da agência, campanha, contato, direitos, mood, brand fit, preço base.
-- Prompt limita corpo a 90-140 palavras, sem emojis, sem bullets.
-- Retorna JSON `{subject, body, source}`.
-- Fallback determinístico com template se o LLM falhar.
+| Fase   | Período (2027)      | Entregáveis |
+|--------|---------------------|-------------|
+| Fase 0 | Jan 06 – Jan 24 (3 sem) | Setup VPC Sony, ECR, DocumentDB, pipelines CI/CD, hand-off do MVP para o ambiente AWS Sony |
+| Fase 1 | Jan 27 – Fev 28 (5 sem) | Catálogo em DocumentDB, autenticação Okta, portaria de áudio no S3 |
+| Fase 2 | Mar 02 – Abr 10 (6 sem) | Vibe Search em Bedrock, kanban DnD, edição de deals, deadline, cotações |
+| Fase 3 | Abr 13 – Mai 15 (5 sem) | Pacote de documentos (PDF + PPTX) via Lambda assíncrono, entrega automática por e-mail |
+| Fase 4 | Mai 18 – Jun 12 (4 sem) | QA, carga, UAT com time de Sync, launch beta interno |
+| Fase 5 | Jun 15 – Jun 30      | Go-live Brasil, hand-off para operação |
 
-### 6.3 Busca Vetorial (v2)
-- Modelo `wav2vec2` local ou API (ex. AudioSet) → embedding 1024-d por faixa.
-- Também gera embedding do brief via Claude → busca no OpenSearch com `k=50`.
-- Re-rank por Claude com contexto de brand.
+Total: **6 meses calendário** até go-live.
 
 ---
 
-## 7. Requisitos Não-Funcionais
+## 8. Custos de engenharia (6 meses, só pessoal + infra AWS)
 
-| Categoria | Alvo |
-|---|---|
-| P95 latência `/vibe-search` | ≤ 6s (LLM é o gargalo) |
-| P95 latência endpoints não-IA | ≤ 250ms |
-| Uptime SLA | 99.9% (43min/mês) |
-| RPO / RTO | 15 min / 1h |
-| Escala | 200 usuários internos + 5.000 agências guest concorrentes |
-| App start-up | ≤ 2.5s no iPhone 12 |
-| Bundle Android | ≤ 25 MB |
+Valores em R$, fornecedor Sony Brasil, data-base Jan 2027.
 
----
-
-## 8. Segurança & Compliance
-
-- **JWT curtos + refresh** para o time interno; **magic-link** de 7 dias para guests da agência.
-- **RBAC** por papel: `admin`, `sync_rep`, `finance`, `guest`.
-- **Audit log imutável** em MongoDB para toda ação de negociação.
-- **Watermark de áudio** nas previews compartilhadas (implementação via ffmpeg + código único por sala).
-- **GDPR / LGPD** — `guest` vira token opaco, sem PII. E-mails da agência criptografados AES-256.
-- **Direitos** — clearance_status validado antes de qualquer quote público; faixas `blocked` ficam invisíveis para guests.
-- **PII scrubbing** nos logs.
-- **Pen test** anual + SAST no pipeline (Snyk, CodeQL).
+| Item | Mensal | 6 meses |
+|------|-------:|--------:|
+| 1 PM Sync Licensing (½ tempo)             | 18.000  | 108.000 |
+| 1 Tech Lead                                | 38.000  | 228.000 |
+| 2 engenheiros full-stack                   | 54.000  | 324.000 |
+| 1 designer de produto                      | 24.000  | 144.000 |
+| 1 engenheiro de dados (½ tempo)            | 18.000  | 108.000 |
+| QA terceirizado (2 sprints)                |  —      |  48.000 |
+| Infra AWS Sony (Fargate + DocDB + Bedrock) |  12.000 |  72.000 |
+| Licenças SaaS (Sentry, DataDog, Figma)     |   3.500 |  21.000 |
+| **CAPEX de build**                         |         | **1.053.000** |
+| OPEX pós go-live (mensal, ano 1)           |  32.000 | 384.000 ano cheio |
 
 ---
 
-## 9. Roadmap
+## 9. Segurança e compliance
 
-### MVP (concluído — Fev/2026)
-- 100 faixas, 16 brand categories
-- Vibe Search com Claude
-- Auto-cut visual (waveform), License Calculator, Deal Rooms com voto
-- Auto Pitch Email com Claude
-- Radar / Briefings / Trends / Browse by Brand
-- Preview web + Expo Go
-
-### v1 — Abr / 2026
-- Áudio real com playback + auto-cut sincronizado ao pico
-- Auth interna (Okta SSO)
-- Guest magic-link
-- Deal Room com watermark
-- Notificações push (voto recebido, briefing urgente)
-- Painel de gestão do catálogo (upload de faixas, edição de rights)
-
-### v2 — Jul / 2026
-- Busca vetorial (OpenSearch + audio embeddings)
-- Auto-cut real usando MediaConvert + detecção de refrão
-- Radar de tendências ligado direto às APIs de TikTok/Reels/YouTube Shorts
-- Voice Briefing (rep grava briefing → Whisper → matches)
-- Multi-track batch pitch para uma agência
-- iPad + Web app
-
-### v3 — 2027
-- Marketplace público para editoras parceiras
-- Contratos gerados automaticamente e assinados no app
-- Recomendação por artista/composer específico
-
----
-
-## 10. Equipe & Cronograma
-
-### 10.1 Composição da equipe (regime CLT/PJ Brasil)
-
-| Papel | Nº | Responsabilidade |
-|---|---|---|
-| Tech Lead / Arquiteto | 1 | Arquitetura, integrações, code review, hiring |
-| Engenheiro Mobile Sênior (RN/Expo) | 2 | Frontend nativo iOS/Android + Web |
-| Engenheiro Backend Sênior (Python) | 2 | FastAPI, integrações LLM, processamento áudio |
-| Engenheiro de Dados / MLE | 1 | Busca vetorial, pipelines de embedding, tuning de IA |
-| Engenheiro DevOps / SRE | 1 | Infra AWS, CI/CD, observabilidade |
-| Product Manager | 1 | Roadmap, priorização, entrevistas com o time de sync |
-| Product Designer (UX/UI) | 1 | Fluxos, protótipos, design system |
-| QA / SDET | 1 | Testes automatizados, testes de aceitação |
-| Analista de Direitos (part-time) | 0.5 | Validação legal da modelagem de clearance |
-
-**Total core:** 10.5 FTE.
-
-### 10.2 Cronograma (36 semanas até GA)
-
-| Fase | Sprints | Semanas | Entregas |
-|---|---|---|---|
-| **Discovery & UX** | S1-S2 | 1-4 | Entrevistas com o time de sync, design system, protótipo Figma navegável |
-| **MVP construção** | S3-S8 | 5-16 | Catálogo, Vibe Search, License Calc, Deal Room, Pitch Email, Trends, Brand grid |
-| **Beta interno** | S9-S10 | 17-20 | 20 usuários Sony validam fluxos, correções priorizadas |
-| **v1: áudio real + auth** | S11-S14 | 21-28 | Playback nativo, SSO, watermark, notifications |
-| **v2: vetorial + externo** | S15-S18 | 29-36 | Embeddings, TikTok integration, guest portal completo |
-| **GA + rollout** | S19 | 37-38 | Go-live global, treinamento, suporte |
-
-### 10.3 Custo mensal da equipe (Brasil — carga total: salário + encargos ~ 1.7× salário base)
-
-| Papel | Salário base mensal (BRL) | Custo total mensal (BRL) |
-|---|---|---|
-| Tech Lead | 28.000 | 47.600 |
-| Mobile Sênior × 2 | 22.000 | 74.800 |
-| Backend Sênior × 2 | 22.000 | 74.800 |
-| MLE | 24.000 | 40.800 |
-| DevOps/SRE | 22.000 | 37.400 |
-| PM | 20.000 | 34.000 |
-| Product Designer | 18.000 | 30.600 |
-| QA/SDET | 15.000 | 25.500 |
-| Analista de Direitos (0.5) | 12.000 | 10.200 |
-| **Total mensal (BRL)** | | **~ R$ 375.700** |
-| **Total mensal (USD @ 5.0)** | | **~ US$ 75.100** |
-
-### 10.4 Custos de infra (mensal, previsto para 200 internos + 5k agências guest)
-
-| Item | USD/mês |
-|---|---|
-| AWS ECS Fargate + RDS + S3 + Lambda | 3.500 |
-| OpenSearch (v2) | 1.200 |
-| MongoDB Atlas (M30 prod + M10 stage) | 800 |
-| Emergent LLM Key (Claude Sonnet — ~300k queries/mês) | 4.200 |
-| Sentry + Datadog + Snyk | 900 |
-| Domain, TLS, CDN (CloudFront) | 200 |
-| **Total infra** | **~ US$ 10.800** |
-
-### 10.5 Custo total mensal do projeto durante desenvolvimento
-
-**Time (US$ 75.1k) + Infra (US$ 10.8k) = ~ US$ 85.900 / mês**
-
-### 10.6 Custo total até GA (9 meses)
-
-`85.900 × 9 = US$ 773.100`
-
-+ **Buffer 15% (imprevistos, hardware, licenças, contratos jurídicos)** = **US$ 130.000**
-
-**Investimento total até GA: ~ US$ 900.000 (~ R$ 4,5 milhões)**
-
----
-
-## 11. Riscos Técnicos
-
-| Risco | Prob. | Impacto | Mitigação |
-|---|---|---|---|
-| Custo do LLM escalar | Média | Alto | Cache de respostas por hash do brief; usar Claude Haiku para pré-filtro |
-| Qualidade do auto-cut real | Alta | Alto | Curador humano valida cortes na v1; MediaConvert + heurística de refrão na v2 |
-| Migração de metadados legados da Sony | Alta | Médio | Pipeline dedicada de ETL nas primeiras 6 semanas; validação por sample |
-| Vazamento de faixa não-clearada | Baixa | Muito alto | Feature flag por track, watermark obrigatória, audit trail |
-| Guest portal — spam de votos | Média | Baixo | Rate limit + magic link + IP throttling |
-| API TikTok/Reels rate limit | Alta | Médio | Fila de scraping distribuída + fallback com dados diários |
-
----
-
-## 12. Métricas de Sucesso Técnico
-
-- ≤ 5s para primeiro match após submit do brief
-- ≥ 95% dos briefs geram pelo menos 3 matches com confiança ≥ 70
-- ≥ 99.5% uptime na API
-- ≤ 1s para gerar quote
-- 0 vazamentos de faixa blocked/pending para guests
-- ≥ 80% dos deal rooms recebem pelo menos um voto em 24h
+- **LGPD:** sem dados pessoais sensíveis no app. Metadados de deal armazenam só o nome do cliente/agência, que já é informação comercial pública.
+- **Perímetro Sony:** tudo em VPC Sony Music, acesso via Direct Connect ou VPN corporativa. Zero chamada ao Bedrock sai da VPC — `com.amazonaws.sa-east-1.bedrock-runtime` VPC endpoint.
+- **Segredos:** AWS Secrets Manager — tokens Bedrock, chaves do SendGrid (e-mail), Okta client secret.
+- **Backups:** DocumentDB com snapshots diários; retenção 30 dias; S3 Versioning ativo.
+- **Audit:** CloudTrail habilitado no account Sony Music, logs centralizados no SIEM corporativo.

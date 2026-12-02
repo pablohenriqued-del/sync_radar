@@ -191,37 +191,43 @@ export default function PitchScreen() {
           )}
         </TouchableOpacity>
 
-        {docs?.documents.map((doc) => (
-          <View
-            key={doc.title}
-            style={[
-              styles.docCard,
-              { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.docTitle, { color: colors.onSurface }]}>{doc.title}</Text>
-            {doc.sections.slice(0, 3).map((s) => (
-              <View key={s.label} style={styles.docRow}>
-                <Text style={[styles.docLbl, { color: colors.muted }]}>
-                  {s.label.toUpperCase()}
-                </Text>
-                <Text style={[styles.docVal, { color: colors.onSurfaceSecondary }]} numberOfLines={2}>
-                  {s.value}
-                </Text>
-              </View>
-            ))}
-            <TouchableOpacity
-              onPress={() => openDoc(doc.download_url)}
-              activeOpacity={0.85}
-              style={[styles.docDownload, { borderColor: colors.border }]}
+        {docs?.documents.map((doc) => {
+          const isDeck = doc.kind === "pitch_deck";
+          return (
+            <View
+              key={doc.title}
+              style={[
+                styles.docCard,
+                { backgroundColor: colors.surfaceSecondary, borderColor: isDeck ? colors.brandPrimary : colors.border, borderWidth: isDeck ? 1 : StyleSheet.hairlineWidth },
+              ]}
             >
-              <Download color={colors.brandPrimary} size={14} strokeWidth={2.2} />
-              <Text style={[styles.docDownloadTxt, { color: colors.brandPrimary }]}>
-                Baixar PDF
+              <Text style={[styles.docKind, { color: isDeck ? colors.brandPrimary : colors.muted }]}>
+                {isDeck ? "DECK PPTX · PRONTO PARA CLIENTE" : doc.kind === "deal_brief" ? "RESUMO DO DEAL · PDF" : "ONE-PAGER DA FAIXA · PDF"}
               </Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+              <Text style={[styles.docTitle, { color: colors.onSurface }]}>{doc.title}</Text>
+              {doc.sections.slice(0, 3).map((s) => (
+                <View key={s.label} style={styles.docRow}>
+                  <Text style={[styles.docLbl, { color: colors.muted }]}>
+                    {s.label.toUpperCase()}
+                  </Text>
+                  <Text style={[styles.docVal, { color: colors.onSurfaceSecondary }]} numberOfLines={3}>
+                    {s.value}
+                  </Text>
+                </View>
+              ))}
+              <TouchableOpacity
+                onPress={() => openDoc(doc.download_url)}
+                activeOpacity={0.85}
+                style={[styles.docDownload, { borderColor: colors.border, backgroundColor: isDeck ? colors.brandPrimary : "transparent" }]}
+              >
+                <Download color={isDeck ? colors.onBrandPrimary : colors.brandPrimary} size={14} strokeWidth={2.2} />
+                <Text style={[styles.docDownloadTxt, { color: isDeck ? colors.onBrandPrimary : colors.brandPrimary }]}>
+                  Baixar {isDeck ? "PPTX" : "PDF"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          );
+        })}
 
         {/* STEP 2 — E-mail */}
         <Step number={2} label="Escrever o e-mail de pitch" done={!!subject} />
@@ -450,6 +456,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   docTitle: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2, marginBottom: 8 },
+  docKind: { fontSize: 9, fontWeight: "800", letterSpacing: 1.6, marginBottom: 4 },
   docRow: { marginTop: 4 },
   docLbl: { fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
   docVal: { fontSize: 12, marginTop: 1, lineHeight: 16 },

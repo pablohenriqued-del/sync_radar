@@ -1,40 +1,37 @@
-# Sync Radar — Contexto do teste (Workflow + Tiers + Roster + UI/UX pt-BR)
+# Sync Radar — Contexto do teste (Iteração 10)
 
 ## Problem Statement
-8 alterações solicitadas pelo usuário:
+10 alterações solicitadas:
+1. Remover Deal Room compartilhável (feature + endpoints frontend) — pitch só por email.
+2. One-pager mais detalhado com breakdown de fee; revisar numerosos (pricing tiers upward).
+3. Novo PPTX deck de pitch, download junto one-pager + resumo; os 3 docs persistidos e regeneráveis.
+4. Kanban board drag-and-drop (4 colunas: urgente/em-negociação/shortlist/fechado).
+5. (Áudio Sony real — fora deste teste; mantemos SoundHelix).
+6. Edit deal (todos os campos + status + deadline).
+7. Preview images — expandir pool (de 25 para ~75 unsplash URLs, consistência por artista).
+8. Vibe Search: botão de voltar (backBtn no header quando dealId presente).
+9. Remover Market Opportunity + Pricing & Plans do listagem de Docs.
+10. Atualizar specs técnica e comercial: Jan 2027 start, AWS Sony, business rules.
 
-1. **Track detail em PT-BR**: todas as informações da tela de detalhe da faixa precisam estar em português.
-2. **License Quote em PT-BR e funcional**: tela da calculadora + fluxo de salvar a cotação. Territórios principais: Brasil, LATAM, Mundial (a lista completa segue aceita no backend: brasil, brasil-lusofonia, latam, mundial, regional-estadual, capital-unica, worldwide, etc).
-3. **Workflow novo**: após escolher a faixa, o usuário escolhe se ela entra em um deal existente ou cria um novo deal (podendo também criar deal diretamente no Deal Pipeline). Só após preencher o deal é que aparecem as opções de License Quote + Pitch.
-4. **License Quote salva como opção**: depois de ajustar as opções, um botão "Salvar como opção" grava a cotação no deal (pode salvar múltiplas). O deal detail mostra as opções salvas por faixa.
-5. **Pitch com documentos executivos**: antes do e-mail, o usuário gera documentos executivos (one-pager da faixa + resumo do deal). Depois o e-mail de pitch referencia esses anexos.
-6. **Tiers de preço**: `base_price_brl` reflete tiers (Classic BR, Hits atuais BR, Internacional). Mais realista.
-7. **Preview de áudio**: player real tocando trecho de 15s começando no `peak_moment_sec`, usando bibliotecas de áudio grátis mapeadas por mood.
-8. **Catálogo com casting STRITO Sony/Som Livre**: somente os 33 artistas listados pelo usuário (15 Sony BR + 13 Som Livre + 5 Sony Internacional). Ninguém mais.
+## Backend endpoints novos / alterados a validar
+- POST /api/deals aceita `deadline` (ISO YYYY-MM-DD)
+- PATCH /api/deals/{id} atualiza client/project/brief/budget_brl/territory/media/duration_months/exclusivity/status/deadline. Só funciona em deal custom (400 em brf_*).
+- GET /api/deals/{id} retorna os novos campos `deadline`, `generated_docs`, `updated_at`.
+- GET /api/deals/{id}/docs retorna lista de packages gerados.
+- GET /api/pitch-package/deal/{deal_id}.pptx retorna binário PPTX válido (MIME openxml + assinatura PK).
+- GET /api/pitch-package/{track_id}/onepager.pdf?deal_id=XYZ retorna PDF contendo bloco "CÁLCULO DO FEE" com a tabela de multiplicadores (território/mídia/prazo/exclusividade).
+- POST /api/pitch-package retorna 3 documentos quando deal_id é passado (`onepager`, `deal_brief`, `pitch_deck`). Também persiste `generated_docs` no deal custom. Re-gerar para a mesma faixa substitui o pacote antigo (mesmo track_id); não afeta pacotes de outras faixas do mesmo deal.
+- GET /api/docs retorna apenas 2 docs: `tecnica` e `comercial` (não mais `mercado`/`precos`).
+- Tracks tem agora base_price_brl mais alto. Faixas verificáveis:
+  - international ∈ [472000, 1158000]
+  - classic-br ∈ [297000, 657000]
+  - hits-br ∈ [192000, 488000]
 
-## Arquivos relevantes
-- Backend:
-  - `/app/backend/gen_catalog.py` (reescrito, 33 artistas fixos, tiers de preço, preview_url)
-  - `/app/backend/catalog.py` (gerado — 300 faixas)
-  - `/app/backend/server.py` (novos endpoints: /api/deals, /api/deals/{id}, POST /api/deals, POST /api/deals/{id}/tracks, POST /api/deals/{id}/quotes, DELETE track/quote, /api/pitch-package, /api/pitch-package/{track_id}/onepager.pdf, /api/pitch-package/deal/{id}.pdf; license/quote agora aceita chaves EN e PT)
-
-- Frontend:
-  - `/app/frontend/app/track/[id].tsx` (reescrito em PT-BR + player AudioSnippet + CTA Adicionar ao Deal)
-  - `/app/frontend/app/deal-picker/[trackId].tsx` (novo — pick deal existente ou criar novo)
-  - `/app/frontend/app/new-deal.tsx` (novo — form criação)
-  - `/app/frontend/app/deal/[id].tsx` (novo — detalhe de deal com opções salvas por faixa)
-  - `/app/frontend/app/calculator/[id].tsx` (reescrito em PT-BR, R$, salvar como opção)
-  - `/app/frontend/app/pitch/[id].tsx` (reescrito — 2 passos: docs executivos + e-mail)
-  - `/app/frontend/app/(tabs)/briefings.tsx` (renomeado para "Deals" + botão "Novo Deal")
-  - `/app/frontend/app/(tabs)/_layout.tsx` (label "Deals")
-  - `/app/frontend/app/(tabs)/search.tsx` (suporta ?dealId= — direct-add ao deal)
-  - `/app/frontend/src/api.ts` (tipos Deal/SavedQuote/PitchPackage + métodos)
-  - `/app/frontend/src/components/AudioSnippet.tsx` (novo — expo-audio com snippet de 15s do peak)
+## Files of reference
+- /app/backend/server.py
+- /app/backend/gen_catalog.py
+- /app/backend/catalog.py
+- /app/backend/docs.py
 
 ## Credenciais / sem login
-App não tem login. `/app/memory/test_credentials.md` está vazio por design.
-
-## Pontos de atenção
-- O catálogo é gerado estaticamente em Python; qualquer artista fora da lista é bug.
-- Deals custom vivem no Mongo (coleção `deals`). Briefings estáticos (brf_###) seguem em memória.
-- Faixas existentes nos briefings estáticos (ex: trk_010) fazem parte do catálogo recém-gerado.
+App não tem login. test_credentials.md vazio por design.

@@ -113,6 +113,7 @@ REAL_SONGS = {
 
 
 ARTWORKS = [
+    # Concerts / stage
     "https://images.unsplash.com/photo-1507838153414-b4b713384a76?w=800",
     "https://images.unsplash.com/photo-1470019693664-1d202d2c0907?w=800",
     "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800",
@@ -138,6 +139,60 @@ ARTWORKS = [
     "https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=800",
     "https://images.unsplash.com/photo-1509631179647-0177331693ae?w=800",
     "https://images.unsplash.com/photo-1491438590914-bc09fcaaf77a?w=800",
+    # Instruments / studio
+    "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=800",
+    "https://images.unsplash.com/photo-1498036882173-b41c28a8ba34?w=800",
+    "https://images.unsplash.com/photo-1514320291840-2e0a9bf2a9ae?w=800",
+    "https://images.unsplash.com/photo-1483412468200-72182dbcad05?w=800",
+    "https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=800",
+    "https://images.unsplash.com/photo-1484876065684-b683cf17d276?w=800",
+    "https://images.unsplash.com/photo-1545128485-c400e7702796?w=800",
+    "https://images.unsplash.com/photo-1511671891664-aa55ae9ca2b4?w=800",
+    "https://images.unsplash.com/photo-1465225314224-587cd83d322b?w=800",
+    "https://images.unsplash.com/photo-1526327760257-75f515c74478?w=800",
+    "https://images.unsplash.com/photo-1511735111819-9a3f7709049c?w=800",
+    "https://images.unsplash.com/photo-1484755560615-a4c64e778a6c?w=800",
+    "https://images.unsplash.com/photo-1507838153414-b4b713384a76?w=800",
+    "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=800",
+    "https://images.unsplash.com/photo-1501612780327-45045538702b?w=800",
+    # Urban / vibe
+    "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800",
+    "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=800",
+    "https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?w=800",
+    "https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800",
+    "https://images.unsplash.com/photo-1444492696363-332accfd4f5b?w=800",
+    "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=800",
+    "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=800",
+    "https://images.unsplash.com/photo-1516280440614-37939bbacd81?w=800",
+    "https://images.unsplash.com/photo-1524368535928-5b5e00ddc76b?w=800",
+    "https://images.unsplash.com/photo-1511671891664-aa55ae9ca2b4?w=800",
+    "https://images.unsplash.com/photo-1465158800022-fa7f7d2f1792?w=800",
+    "https://images.unsplash.com/photo-1448043552756-e747b7a2b2b8?w=800",
+    "https://images.unsplash.com/photo-1437324332232-d1dbfe3e55b7?w=800",
+    "https://images.unsplash.com/photo-1483959651481-dc75b89291f1?w=800",
+    "https://images.unsplash.com/photo-1544785349-c4a5301826fd?w=800",
+    "https://images.unsplash.com/photo-1472983427041-a88f08fe7e7b?w=800",
+    "https://images.unsplash.com/photo-1495201803240-71e5c44a2bed?w=800",
+    "https://images.unsplash.com/photo-1471478331149-c72f17e33c73?w=800",
+    "https://images.unsplash.com/photo-1476158085676-e67f57ed9ed7?w=800",
+    "https://images.unsplash.com/photo-1512327536568-78f70010f8df?w=800",
+    "https://images.unsplash.com/photo-1535992165812-68d1861aa71e?w=800",
+    "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800",
+    "https://images.unsplash.com/photo-1515378960530-7c0da6231fb1?w=800",
+    "https://images.unsplash.com/photo-1452802447250-470a88ac82c1?w=800",
+    "https://images.unsplash.com/photo-1430176212919-f93eadc5f23b?w=800",
+    "https://images.unsplash.com/photo-1517365830460-955ce3ccd263?w=800",
+    "https://images.unsplash.com/photo-1495562569060-2eec283d3391?w=800",
+    "https://images.unsplash.com/photo-1452723312111-3a7d0db0e024?w=800",
+    "https://images.unsplash.com/photo-1467810563316-b5476525c0f9?w=800",
+    "https://images.unsplash.com/photo-1455894127589-22f75500213a?w=800",
+    "https://images.unsplash.com/photo-1501612780327-45045538702b?w=800",
+    "https://images.unsplash.com/photo-1495562569060-2eec283d3391?w=800",
+    "https://images.unsplash.com/photo-1506018013916-e2a06f5eddf6?w=800",
+    "https://images.unsplash.com/photo-1507838153414-b4b713384a76?w=800",
+    "https://images.unsplash.com/photo-1425342605259-25d80e320565?w=800",
+    "https://images.unsplash.com/photo-1442278424727-41ab50d5f128?w=800",
+    "https://images.unsplash.com/photo-1461696114087-397271a7aedc?w=800",
 ]
 
 # Preview audio pool — SoundHelix CC-licensed instrumental samples. Known-
@@ -202,17 +257,27 @@ def gen_title(artist, idx):
 
 
 def gen_price_brl(tier: str):
-    """Pricing por tier claro — não é mais um valor "qualquer"."""
+    """Pricing por tier — fees base realistas de sync licensing BR 2027.
+
+    Esses são valores BASE (ponto zero: 6 meses · território Brasil · mídia digital · não-exclusivo).
+    O valor final no quote é esse base × território × mídia × prazo × exclusividade.
+
+    Referência de mercado:
+    - International superstar (Adele, Beyoncé) em TV+digital 1 ano Brasil: R$ 1,2M - 3M
+    - Hit atual BR (Luan Santana, Ludmilla) em TV+digital 1 ano: R$ 500k - 1,2M
+    - Classic MPB (Roberto Carlos, Djavan) em TV+digital 1 ano: R$ 450k - 1M
+    - Catálogo médio: R$ 220k - 500k
+    """
     if tier == "international":
-        base = random.randint(380_000, 750_000)
+        base = random.randint(480_000, 1_150_000)
     elif tier == "classic-br":
-        base = random.randint(180_000, 280_000)
+        base = random.randint(300_000, 650_000)
     elif tier == "hits-br":
-        base = random.randint(120_000, 220_000)
+        base = random.randint(200_000, 480_000)
     else:
-        base = random.randint(70_000, 130_000)
-    # Jitter pequeno para evitar números todos idênticos
-    return base + random.randint(-5_000, 5_000)
+        base = random.randint(120_000, 240_000)
+    # Jitter pequeno
+    return base + random.randint(-8_000, 8_000)
 
 
 def pick_preview(moods):
@@ -220,6 +285,16 @@ def pick_preview(moods):
         if m in PREVIEW_POOL:
             return PREVIEW_POOL[m]
     return PREVIEW_POOL["default"]
+
+
+def _artist_covers(artist_name: str, pool_size: int) -> list[int]:
+    """Cada artista recebe 3 covers deterministicas — assim todas as faixas
+    desse artista têm identidade visual coerente, mas 33 artistas × 3 = 99
+    combinações diferentes no catálogo."""
+    import hashlib
+    h = hashlib.md5(artist_name.encode("utf-8")).digest()
+    seeds = [h[0], h[1], h[2]]
+    return [s % pool_size for s in seeds]
 
 
 def gen_track(idx: int, artist_tuple, song_idx: int):
@@ -265,6 +340,9 @@ def gen_track(idx: int, artist_tuple, song_idx: int):
     ]
     description = ". ".join(desc_bits).capitalize() + "."
 
+    cover_indices = _artist_covers(artist, len(ARTWORKS))
+    artwork = ARTWORKS[cover_indices[song_idx % 3]]
+
     return {
         "id": f"trk_{idx:03d}",
         "title": title,
@@ -284,7 +362,7 @@ def gen_track(idx: int, artist_tuple, song_idx: int):
         "sample_info": None,
         "clearance_status": clearance,
         "territories_available": territories,
-        "artwork_url": random.choice(ARTWORKS),
+        "artwork_url": artwork,
         "preview_url": pick_preview(all_moods),
         "tiktok_score": tiktok,
         "reels_score": reels,

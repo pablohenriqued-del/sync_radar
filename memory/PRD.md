@@ -49,3 +49,31 @@ It matches creative briefings from ad agencies, film studios, brands and games t
   - Sony International (5): Adele, Beyoncé, Harry Styles, The Weeknd, Shakira.
 - **Tiers de preço**: classic-br R$180-280k, hits-br R$120-220k, international R$380-750k.
 - **Áudio real**: `AudioSnippet` com `expo-audio`; trecho de 15s começando no `peak_moment_sec`; biblioteca mapeia 16 moods → sample SoundHelix estável.
+
+## Dez 2026 — Iteração 10: Kanban DnD + Pitch Deck + Edit + Specs AWS Sony
+
+**Mudanças grandes:**
+- **Kanban board** na aba Deals (4 colunas: Urgentes, Em negociação, Shortlist, Fechados). Drag-and-drop (long-press) para reordenar dentro da coluna via `react-native-draggable-flatlist`. Mover entre colunas via menu "Mover" no card. Deadline destacado em vermelho quando ≤ 7 dias.
+- **Edit Deal** (`/edit-deal/[id]`): editar todos os campos incluindo status e deadline. PATCH /api/deals/{id} com validação de status, deadline e duração.
+- **Deadline de entrega** no deal: campo opcional AAAA-MM-DD, visível no deal detail e nos cards do Kanban.
+- **Pitch Deck PPTX** (`/api/pitch-package/deal/{id}.pptx`): deck 16:9 marca Sony, capa + briefing + 1 slide por faixa com ficha + fee calculado + próximos passos.
+- **One-pager PDF detalhado** com breakdown do fee (base × território × mídia × prazo × exclusividade = resultado + faixa low/high).
+- **3 documentos persistidos** no deal (`generated_docs`): one-pager, resumo, deck PPTX. Re-gerar substitui a versão anterior da mesma faixa. Deal detail lista todos os pacotes com botão Baixar.
+
+**Preços atualizados (faixa realista BR):**
+- `international`: R$ 480k – 1,15M
+- `classic-br`: R$ 300k – 650k
+- `hits-br`: R$ 200k – 480k
+- `mid`: R$ 120k – 240k
+
+**Removido:**
+- Deal Room compartilhável (feature, telas, endpoints frontend).
+- Docs de Market Opportunity e Pricing & Plans (filtrados do /api/docs).
+- `briefing/[id].tsx` e `room/[code].tsx` (rotas deletadas).
+
+**Visual:**
+- Pool de 75 artwork URLs (vs 25 anterior), consistência por artista (3 covers por artista, deterministicas).
+
+**Docs atualizados (jan 2027 + AWS Sony):**
+- `spec_tecnica.md`: arquitetura dentro do perímetro AWS Sony (ECS Fargate · DocumentDB · Bedrock · S3 · CloudFront · SQS/Lambda), business rules completas (match %, tiers, multiplicadores de cotação, workflow do deal, kanban, documentos), cronograma Jan-Jun 2027, CAPEX R$ 1,053M.
+- `spec_comercial.md`: início Jan 2027, go-live Jun 2027, receita incremental projetada R$ 3,48M em 2027 e R$ 7,20M em 2028, payback 4,1 meses após go-live.
