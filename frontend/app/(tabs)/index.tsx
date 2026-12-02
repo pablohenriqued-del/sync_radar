@@ -133,8 +133,11 @@ export default function RadarHome() {
             >
               <Image
                 source={{ uri: resolveMediaUrl(t.artwork_url) }}
-                style={styles.trendArt}
+                style={{ width: "100%", height: "100%", borderRadius: radius.lg }}
                 contentFit="cover"
+                cachePolicy="memory-disk"
+                recyclingKey={t.id}
+                transition={200}
               />
               <LinearGradient
                 colors={["transparent", "rgba(3,3,3,0.92)"]}

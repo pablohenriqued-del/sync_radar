@@ -76,8 +76,11 @@ export default function TrackDetail() {
         <View style={styles.artWrap}>
           <Image
             source={{ uri: resolveMediaUrl(t.artwork_url) }}
-            style={StyleSheet.absoluteFillObject}
+            style={{ width: "100%", height: "100%" }}
             contentFit="cover"
+            cachePolicy="memory-disk"
+            recyclingKey={t.id}
+            transition={200}
           />
           <LinearGradient
             colors={["rgba(3,3,3,0.5)", "transparent", "rgba(3,3,3,0.75)", colors.surface]}

@@ -1698,44 +1698,55 @@ async def pitch_deal_pdf(deal_id: str):
         except Exception:
             return "—"
 
+    import base64
     saved_quotes = deal.get("saved_quotes", []) or []
+    saved_quotes = sorted(
+        saved_quotes,
+        key=lambda q: (q.get("option_label", ""), q.get("track_id", "")),
+    )
 
-    # Agrupa quotes por option_label (ex. "Opção A", "Opção B"...)
-    options_agg: Dict[str, Dict[str, Any]] = {}
-    for q in saved_quotes:
-        label = q.get("option_label") or "Opção"
-        agg = options_agg.setdefault(label, {
-            "label": label,
-            "total_mid": 0, "total_low": 0, "total_high": 0,
-            "tracks": [],
-        })
-        agg["total_mid"] += int(q.get("mid_brl", 0))
-        agg["total_low"] += int(q.get("low_brl", 0))
-        agg["total_high"] += int(q.get("high_brl", 0))
-        agg["tracks"].append(q)
+    # Opções não somam — são propostas alternativas para o cliente escolher.
+    # Monta uma grade comparativa listando cada cotação salva individualmente.
+    def _thumb_inline(track_id: str) -> str:
+        t = get_track(track_id) or {}
+        aurl = t.get("artwork_url", "") or ""
+        name = aurl.rstrip("/").split("/")[-1].split("?")[0]
+        if not re.fullmatch(r"(cover_[a-f0-9]+|official_trk_[0-9]+)\.(jpg|jpeg|png|webp)", name):
+            return "<div class='opt-thumb-fb'></div>"
+        p = Path(__file__).parent / "static" / "covers" / name
+        if not p.exists():
+            return "<div class='opt-thumb-fb'></div>"
+        ext = name.rsplit(".", 1)[-1].lower()
+        mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+        b64 = base64.b64encode(p.read_bytes()).decode()
+        return f"<img src='data:{mime};base64,{b64}' class='opt-thumb'/>"
 
-    options_sorted = sorted(options_agg.values(), key=lambda a: a["label"])
-
-    # Monta tabela comparativa das opções
-    if options_sorted:
+    if saved_quotes:
         option_cards = "".join(
             f"""<div class="opt-card">
               <div class="opt-head">
-                <div class="opt-label">{e(opt['label'])}</div>
-                <div class="opt-meta">{len(opt['tracks'])} faixa(s) · {e(opt['tracks'][0].get('territory','—'))} · {e(opt['tracks'][0].get('media','—'))} · {e(opt['tracks'][0].get('duration_months','—'))}m · {e(opt['tracks'][0].get('exclusivity','—'))}</div>
+                <div class="opt-label">{e(q.get('option_label','Opção'))}</div>
+                <div class="opt-meta">{e(q.get('territory','—'))} · {e(q.get('media','—'))} · {e(q.get('duration_months','—'))}m · {e(q.get('exclusivity','—'))}</div>
               </div>
-              <div class="opt-total">{brl_i(opt['total_mid'])}</div>
-              <div class="opt-range">Faixa: {brl_i(opt['total_low'])} — {brl_i(opt['total_high'])}</div>
+              <div class="opt-track">
+                {_thumb_inline(q.get('track_id',''))}
+                <div class="opt-track-meta">
+                  <div class="opt-track-title">{e((get_track(q.get('track_id','')) or {}).get('title','—'))}</div>
+                  <div class="opt-track-artist">{e((get_track(q.get('track_id','')) or {}).get('artist','—'))}</div>
+                </div>
+              </div>
+              <div class="opt-total">{brl_i(q.get('mid_brl'))}</div>
+              <div class="opt-range">Faixa: {brl_i(q.get('low_brl'))} — {brl_i(q.get('high_brl'))}</div>
             </div>"""
-            for opt in options_sorted
+            for q in saved_quotes
         )
-        options_block = f"""<div class="section-label">OPÇÕES COTADAS · TOTAIS</div>
+        options_block = f"""<div class="section-label">OPÇÕES COTADAS · {len(saved_quotes)} PROPOSTA(S)</div>
+<div class="opt-sub">Cada card é uma proposta independente. O cliente escolhe uma — não somam.</div>
 <div class="opts">{option_cards}</div>"""
     else:
         options_block = f"""<div class="section-label">OPÇÕES COTADAS</div>
 <div class="empty">Ainda não há cotações salvas para este deal. Gere cotações no License Quote e salve como opções.</div>"""
 
-    import base64
     wordmark_path = Path(__file__).parent / "static" / "sony_music_wordmark.png"
     wordmark_b64 = base64.b64encode(wordmark_path.read_bytes()).decode() if wordmark_path.exists() else ""
     wordmark_img = (
@@ -1824,12 +1835,19 @@ async def pitch_deal_pdf(deal_id: str):
   .brief {{ font-size: 10.5pt; color: #333; background: #fafafa; padding: 14px 18px; border-radius: 6px; border-left: 3px solid #D91627; line-height: 1.6; }}
 
   /* Options grid */
-  .opts {{ display: table; width: 100%; border-spacing: 10px 0; }}
-  .opt-card {{ display: table-cell; width: 33%; background: #0a0a0a; color: #fff; padding: 18px 20px; border-radius: 8px; vertical-align: top; }}
+  .opts {{ display: flex; flex-wrap: wrap; gap: 10px; }}
+  .opt-sub {{ font-size: 9.5pt; color: #888; font-style: italic; margin-bottom: 10px; }}
+  .opt-card {{ width: calc(33.33% - 10px); background: #0a0a0a; color: #fff; padding: 16px 16px; border-radius: 8px; vertical-align: top; box-sizing: border-box; }}
   .opt-card .opt-label {{ font-size: 10pt; font-weight: 800; letter-spacing: 2.5px; color: #D91627; }}
-  .opt-card .opt-meta {{ font-size: 8pt; color: #888; margin-top: 4px; letter-spacing: 0.5px; }}
-  .opt-card .opt-total {{ font-family: Georgia, serif; font-size: 22pt; font-weight: 700; margin-top: 10px; letter-spacing: -1px; }}
-  .opt-card .opt-range {{ font-size: 9pt; color: #aaa; margin-top: 2px; }}
+  .opt-card .opt-meta {{ font-size: 7.5pt; color: #888; margin-top: 4px; letter-spacing: 0.5px; line-height: 1.4; }}
+  .opt-card .opt-track {{ display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #222; }}
+  .opt-thumb {{ width: 32px; height: 32px; border-radius: 4px; object-fit: cover; border: 1.5px solid #D91627; flex-shrink: 0; }}
+  .opt-thumb-fb {{ width: 32px; height: 32px; border-radius: 4px; background: linear-gradient(135deg, #D91627 0%, #7a0d16 100%); border: 1.5px solid #D91627; flex-shrink: 0; }}
+  .opt-track-meta {{ flex: 1; min-width: 0; }}
+  .opt-track-title {{ font-size: 9pt; font-weight: 700; color: #fff; }}
+  .opt-track-artist {{ font-size: 8pt; color: #888; margin-top: 1px; }}
+  .opt-card .opt-total {{ font-family: Georgia, serif; font-size: 22pt; font-weight: 700; margin-top: 12px; letter-spacing: -1px; }}
+  .opt-card .opt-range {{ font-size: 8.5pt; color: #aaa; margin-top: 2px; }}
 
   /* Track detail */
   .trk {{ margin-bottom: 16px; padding: 14px 16px; border: 1px solid #ececec; border-radius: 6px; page-break-inside: avoid; }}
