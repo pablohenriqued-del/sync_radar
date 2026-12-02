@@ -37,7 +37,7 @@ const CUTS: { label: string; sec: number }[] = [
   { label: "60s", sec: 60 },
 ];
 
-function formatUSD(n: number) {
+function formatBRL(n: number) {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
   return `$${n.toLocaleString()}`;
 }
@@ -302,7 +302,7 @@ export default function TrackDetail() {
           <RightsRow
             icon={<DollarSign color={colors.brandPrimary} size={16} strokeWidth={2} />}
             label="Base sync fee"
-            value={formatUSD(t.base_price_usd)}
+            value={formatBRL(t.base_price_brl)}
           />
         </View>
 

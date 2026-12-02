@@ -1,0 +1,42 @@
+{
+  "summary": "Tested the 8 requested points of the pt-BR overhaul. Backend: 7 of 7 pytest checks pass. The checks covered dashboard BRL plus catalog_size=36, the 36 tracks (trk_001, 005, 010 and 024 correct, every publisher is Sony Music Publishing Brasil or Som Livre), and vibe-search with two Portuguese briefs on the real Claude path. Vibe-search returned confidences [78,74,72,68,65,59] and [80,75,70,68,62,57]: all at or below 80, sorted descending, with 3 Portuguese reasons each and a Portuguese summary. Briefings have budget_brl with the pt statuses, and branding returns only sony and somlivre. Frontend (375x667): Home shows the 'SONY MUSIC · SOM LIVRE' eyebrow (small, muted), 'Sync Radar' at 72px/900 (larger than the 15px tagline) and Pipeline 'R$ 7,1M'. The Home has no Showcase, Docs or Clearance cards, the red brandDot is removed, and the BUSINESS tab shows. The Business tab shows the 4 cards in order (Showcase red rgb(217,22,39), Docs, Clearance, Brand Studio) and all 4 navigate correctly. Vibe cards show '% ACURÁCIA' (all at or below 80, sorted), a red bar and a 'POR QUE COMBINA' block with chips. Bug found: the reason chips overflow the card on the right and the text is clipped. Bug found: the docs pipeline still reads the removed pipeline_value_usd key. No deprecated Expo packages found in the files reviewed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/docs/comercial (docs.py:88 build_live_ctx)", "issue": "Uses dashboard.get('pipeline_value_usd'), which no longer exists after the BRL migration. The commercial doc shows 'Pipeline atual (live · direto do dashboard): US$ 0'. It should read pipeline_value_brl and format it as R$. The rest of the doc still uses US$ values (US$ 900k, US$ 45.000, ...), which does not match request #3 (values in R$)."},
+      {"endpoint": "POST /api/vibe-search", "issue": "backend.err.log 08:02:07 shows 'Vibe search LLM failed, falling back: Extra data: line 42 column 1'. Claude sometimes adds text after the JSON, json.loads fails, and the request silently falls back to the keyword matcher (2 generic reasons, lower quality). Extract the first {...} block (or use json.JSONDecoder().raw_decode) before parsing. It did not happen during my test runs."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Vibe MatchCard reason chips (search.tsx:268-276, styles reasonChip/reasonTxt at 427-432)", "issue": "Long reason sentences render as single-line pills wider than the card. Measured at 375px: card right edge is x=359, chips end at x=562/504/426, so the reason text is clipped and unreadable. Fix: add maxWidth:'100%' (or alignSelf:'flex-start' with flexShrink:1) to reasonChip, flexShrink:1 to reasonTxt, and a radius of about 10 instead of 999 so wrapped chips still look right.", "testID": "match-trk_*", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Vibe search MatchCard", "issues": ["The accuracy bar is normalized to 80 (barPct = pct/80*100), so 78% fills 97.5% of the bar. The visual reads as almost 100% and does not match the label. Consider width = pct% for honesty, since the user asked for realistic accuracy."]},
+      {"screen": "Home KPI row", "issues": ["'R$ 7,1M' wraps onto two lines inside the Pipeline KPI card at 375px (the 22px value in a 1/3-width card). Use numberOfLines={1} with adjustsFontSizeToFit, or a smaller font."]},
+      {"screen": "Home briefings rows (index.tsx formatBRL)", "issues": ["Below 1M the value shows as 'R$ 950k'. pt-BR convention is 'R$ 950 mil'. Consider Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL', notation:'compact'})."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_ptbr_overhaul.py", "/app/test_reports/pytest/pytest_ptbr_overhaul.xml"],
+  "action_items": [
+    "HIGH: Fix the reason-chip overflow in search.tsx: reasonChip {maxWidth:'100%'}, reasonTxt {flexShrink:1}, use borderRadius 10-12 so multi-line chips look right.",
+    "Fix docs.py:88: use dashboard['pipeline_value_brl'] with an R$ formatter (rename LIVE_PIPELINE_USD to LIVE_PIPELINE_BRL in the markdown too). Review the US$ values in the docs markdown for request #3.",
+    "Make vibe-search JSON parsing robust to trailing text from the LLM (raw_decode or regex for the first JSON object).",
+    "Optional: accuracy bar width = pct% instead of pct/80; prevent 'R$ 7,1M' wrapping in the KPI card; use pt-BR 'mil' formatting.",
+    "Optional data accuracy for the Sony and Som Livre demo: some catalog label attributions are questionable for real-world rights. As far as I know, Anitta, IZA and Ludmilla are Warner Music Brasil artists. Legião Urbana and Paralamas were EMI (now Universal). The Weeknd is Republic (Universal). 'Zé do Caroço' is by Leci Brandão/Seu Jorge, not Gusttavo Lima, and 'Noites Traiçoeiras' is Padre Marcelo Rossi's song, not Bruna Karla's. Review before showing this to Sony or Som Livre executives."
+  ],
+  "critical_code_review_comments": [
+    "index.tsx still holds unused styles from the removed Home cards (docsRow, docsIcon, docsEyebrow, showcaseRow and similar, around lines 485-540). This is dead code.",
+    "catalog.py (1136 lines) and server.py (1023 lines) are over the 700-line guideline. Consider splitting them.",
+    "The /api/branding builtin list is correct, but custom brands from Mongo are appended. If anyone creates a custom skin it will show alongside sony and somlivre. This is expected behavior, just noted."
+  ],
+  "updated_files": ["/app/backend/tests/test_ptbr_overhaul.py"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "90% (all 8 requested checks pass; reason-chip overflow makes the reason text partly unreadable)"},
+  "seed_data_creation": "None",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export EXPO_PUBLIC_BACKEND_URL=<frontend/.env value>; cd /app/backend; python -m pytest tests/test_ptbr_overhaul.py -n 0 -v -s (pytest.ini forces xdist; -n 0 shows the prints). Vibe-search takes about 15s per call. For the UI chip overflow, compare the bounding rect of the chips under 'POR QUE COMBINA' with the match-trk_* card's right edge.",
+  "rca_of_issue": "Docs pipeline 'US$ 0': the dashboard key was renamed pipeline_value_usd to pipeline_value_brl in server.py:217, but docs.py build_live_ctx was not updated and dashboard.get() returns the default 0. Chip overflow: on RN web, a flexWrap container's children with only padding and no maxWidth/flexShrink grow to their text's intrinsic width."
+}

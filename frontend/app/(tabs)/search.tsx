@@ -21,10 +21,10 @@ import { api, VibeSearchResponse } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 
 const PRESETS = [
-  "Nostálgico, anos 80, otimista, comercial de carro 30s",
-  "Tenso, cinematográfico, abertura de série de suspense",
-  "Verão, latino, dançante, campanha de bebida",
-  "Íntimo, coming-of-age, cena final de filme A24",
+  "Pôr do sol brasileiro, acústico, uplifting — comercial de banco 30s",
+  "Sertanejo feminino emocional para novela das 21h",
+  "Funk brasileiro premium, confiante, urbano — campanha de tênis",
+  "Bossa nova moderna, elegante, verão carioca — moda praia",
 ];
 
 export default function VibeSearch() {
@@ -115,7 +115,7 @@ export default function VibeSearch() {
               <>
                 <Sparkles color={colors.onBrandPrimary} size={16} strokeWidth={2.2} />
                 <Text style={[styles.submitTxt, { color: colors.onBrandPrimary }]}>
-                  Find matches
+                  Buscar faixas
                 </Text>
               </>
             )}
@@ -125,7 +125,7 @@ export default function VibeSearch() {
         {/* Presets */}
         {!result && !loading && (
           <View style={{ marginTop: spacing.xxl }}>
-            <Text style={[styles.presetsLabel, { color: colors.muted }]}>QUICK PROMPTS</Text>
+            <Text style={[styles.presetsLabel, { color: colors.muted }]}>PROMPTS RÁPIDOS</Text>
             <View style={styles.presetsWrap}>
               {PRESETS.map((p, i) => (
                 <TouchableOpacity
@@ -149,7 +149,7 @@ export default function VibeSearch() {
           <View style={styles.loadingWrap}>
             <View style={[styles.pulseDot, { backgroundColor: colors.brandPrimary }]} />
             <Text style={[styles.loadingTxt, { color: colors.muted }]}>
-              Analisando o catálogo Sony…
+              Analisando o catálogo Sony Music + Som Livre…
             </Text>
           </View>
         )}
@@ -166,7 +166,7 @@ export default function VibeSearch() {
               “{result.summary}”
             </Text>
             <Text style={[styles.resultsCount, { color: colors.muted }]}>
-              {result.matches.length} matches · Sony catalog
+              {result.matches.length} matches · ordenados por acurácia
             </Text>
             <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
               {result.matches.map((m, idx) => (
@@ -183,7 +183,7 @@ export default function VibeSearch() {
               activeOpacity={0.8}
               style={[styles.newSearch, { borderColor: colors.border }]}
             >
-              <Text style={{ color: colors.muted, fontWeight: "600" }}>New search</Text>
+              <Text style={{ color: colors.muted, fontWeight: "600" }}>Nova busca</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -202,6 +202,8 @@ function MatchCard({
   const { colors } = useTheme();
   const router = useRouter();
   const trackQuery = useTrackLite(match.track_id);
+  const pct = Math.min(80, Math.max(0, match.confidence));
+  const barPct = pct; // scale 0-100 for visual honesty
 
   return (
     <TouchableOpacity
@@ -215,13 +217,26 @@ function MatchCard({
     >
       <View style={styles.matchTop}>
         <Text style={[styles.rank, { color: colors.muted }]}>#{String(rank).padStart(2, "0")}</Text>
-        <View style={[styles.confChip, { backgroundColor: colors.brandTertiary }]}>
-          <Text style={{ color: colors.onBrandTertiary, fontWeight: "800", fontSize: 11 }}>
-            {match.confidence}% MATCH
+        <View style={[styles.confChip, { backgroundColor: colors.brandPrimary }]}>
+          <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 11, letterSpacing: 0.3 }}>
+            {pct}% ACURÁCIA
           </Text>
         </View>
         <View style={{ flex: 1 }} />
         <ArrowRight color={colors.muted} size={18} strokeWidth={1.8} />
+      </View>
+
+      {/* Accuracy progress bar */}
+      <View
+        style={[styles.accBar, { backgroundColor: colors.border }]}
+        accessibilityLabel={`Acurácia ${pct} por cento`}
+      >
+        <View
+          style={[
+            styles.accBarFill,
+            { width: `${barPct}%`, backgroundColor: colors.brandPrimary },
+          ]}
+        />
       </View>
 
       <View style={styles.matchBody}>
@@ -245,16 +260,23 @@ function MatchCard({
         </View>
       </View>
 
-      <View style={styles.reasonsWrap}>
-        {match.reasons.map((r, i) => (
-          <View
-            key={i}
-            style={[styles.reasonChip, { backgroundColor: colors.brandTertiary }]}
-          >
-            <Text style={[styles.reasonTxt, { color: colors.onBrandTertiary }]}>{r}</Text>
+      {match.reasons.length > 0 && (
+        <View style={styles.reasonBlock}>
+          <Text style={[styles.reasonLabel, { color: colors.brandPrimary }]}>
+            POR QUE COMBINA
+          </Text>
+          <View style={styles.reasonsWrap}>
+            {match.reasons.map((r, i) => (
+              <View
+                key={i}
+                style={[styles.reasonChip, { backgroundColor: colors.brandTertiary }]}
+              >
+                <Text style={[styles.reasonTxt, { color: colors.onBrandTertiary }]}>{r}</Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
@@ -384,13 +406,32 @@ const styles = StyleSheet.create({
   matchTitle: { fontSize: 16, fontWeight: "700", letterSpacing: -0.2 },
   matchArtist: { fontSize: 12, marginTop: 2 },
   matchDesc: { fontSize: 12, lineHeight: 17, marginTop: 6 },
-  reasonsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   reasonChip: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
+    paddingVertical: 6,
+    borderRadius: 10,
+    maxWidth: "100%",
+    flexShrink: 1,
   },
-  reasonTxt: { fontSize: 11, fontWeight: "600" },
+  reasonTxt: { fontSize: 11, fontWeight: "600", flexShrink: 1 },
+  reasonsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  reasonBlock: { marginTop: 14 },
+  reasonLabel: {
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.6,
+    marginBottom: 8,
+  },
+  accBar: {
+    height: 6,
+    borderRadius: 3,
+    marginTop: 10,
+    overflow: "hidden",
+  },
+  accBarFill: {
+    height: 6,
+    borderRadius: 3,
+  },
 
   newSearch: {
     marginTop: spacing.xxl,

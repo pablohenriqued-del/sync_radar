@@ -20,10 +20,10 @@ import { GlassCard } from "@/src/components/GlassCard";
 import { StatusPill } from "@/src/components/StatusPill";
 import { SonyMusicLogo } from "@/src/components/SonyMusicLogo";
 
-function formatUSD(n: number) {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n}`;
+function formatBRL(n: number) {
+  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(1)}M`.replace(".", ",");
+  if (n >= 1_000) return `R$ ${(n / 1_000).toFixed(0)}k`;
+  return `R$ ${n}`;
 }
 
 export default function RadarHome() {
@@ -67,18 +67,16 @@ export default function RadarHome() {
             <SonyMusicLogo size={44} color={colors.brandPrimary} compact />
           </View>
           <View style={styles.heroInner}>
-            <View style={styles.brandRow}>
-              <View style={[styles.brandDot, { backgroundColor: colors.brandPrimary }]} />
-              <Text style={[styles.brandText, { color: colors.muted }]}>
-                SYNC RADAR
-              </Text>
-            </View>
-            <Text style={[styles.heroTitle, { color: colors.onSurface }]}>
-              Every catalog{"\n"}moment,{" "}
-              <Text style={{ color: colors.brandPrimary }}>found.</Text>
+            <Text
+              style={[styles.brandText, { color: colors.muted, letterSpacing: 2 }]}
+            >
+              SONY MUSIC  ·  SOM LIVRE
+            </Text>
+            <Text style={[styles.heroAppName, { color: colors.onSurface }]}>
+              Sync <Text style={{ color: colors.brandPrimary }}>Radar</Text>
             </Text>
             <Text style={[styles.heroSub, { color: colors.muted }]}>
-              Match briefings to Sony&apos;s catalog in seconds — not days.
+              Cada momento do catálogo, encontrado. Da vibe ao fechamento.
             </Text>
 
             <TouchableOpacity
@@ -88,7 +86,7 @@ export default function RadarHome() {
               style={[styles.heroCta, { backgroundColor: colors.brandPrimary }]}
             >
               <Text style={[styles.heroCtaText, { color: colors.onBrandPrimary }]}>
-                Try Vibe Search
+                Buscar por vibe
               </Text>
               <ArrowUpRight color={colors.onBrandPrimary} size={18} strokeWidth={2.2} />
             </TouchableOpacity>
@@ -100,107 +98,28 @@ export default function RadarHome() {
           <KPICard
             icon={<Zap color={colors.brandPrimary} size={16} strokeWidth={2} />}
             label="Pipeline"
-            value={dashboard.data ? formatUSD(dashboard.data.pipeline_value_usd) : "—"}
+            value={dashboard.data ? formatBRL(dashboard.data.pipeline_value_brl) : "—"}
             testID="kpi-pipeline"
           />
           <KPICard
             icon={<Users color={colors.warning} size={16} strokeWidth={2} />}
-            label="Urgent"
+            label="Urgentes"
             value={dashboard.data ? String(dashboard.data.urgent) : "—"}
             testID="kpi-urgent"
           />
           <KPICard
             icon={<TrendingUp color={colors.success} size={16} strokeWidth={2} />}
-            label="Catalog"
+            label="Catálogo"
             value={dashboard.data ? String(dashboard.data.catalog_size) : "—"}
             testID="kpi-catalog"
           />
         </View>
 
-        {/* Executive Showcase video */}
-        <TouchableOpacity
-          testID="open-showcase"
-          onPress={() => router.push("/showcase")}
-          activeOpacity={0.88}
-          style={[
-            styles.showcaseRow,
-            { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
-          ]}
-        >
-          <View style={styles.showcaseIcon}>
-            <Play color={colors.brandPrimary} size={14} strokeWidth={2.4} fill={colors.brandPrimary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.showcaseEyebrow}>EXECUTIVE SHOWCASE · 2 MIN</Text>
-            <Text style={styles.showcaseTitle}>
-              Veja o Sync Radar em um vídeo
-            </Text>
-            <Text style={styles.showcaseSub}>
-              20 cenas narradas · baixar deck em PPTX
-            </Text>
-          </View>
-          <ArrowUpRight color="#FFFFFF" size={20} strokeWidth={2.4} />
-        </TouchableOpacity>
-
-        {/* Business case entry point */}
-        <TouchableOpacity
-          testID="open-docs"
-          onPress={() => router.push("/docs")}
-          activeOpacity={0.88}
-          style={[
-            styles.docsRow,
-            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, marginTop: spacing.md },
-          ]}
-        >
-          <View style={[styles.docsIcon, { backgroundColor: colors.brandTertiary }]}>
-            <FileText color={colors.brandPrimary} size={18} strokeWidth={2} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.docsEyebrow, { color: colors.brandPrimary }]}>
-              BUSINESS CASE
-            </Text>
-            <Text style={[styles.docsTitle, { color: colors.onSurface }]}>
-              Specs técnica & comercial
-            </Text>
-            <Text style={[styles.docsSub, { color: colors.muted }]}>
-              Ler no app · exportar em PDF ou PPTX
-            </Text>
-          </View>
-          <ArrowUpRight color={colors.muted} size={20} strokeWidth={2} />
-        </TouchableOpacity>
-
-        {/* Clearance portal entry point */}
-        <TouchableOpacity
-          testID="open-clearance"
-          onPress={() => router.push("/clearance")}
-          activeOpacity={0.88}
-          style={[
-            styles.docsRow,
-            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, marginTop: spacing.md },
-          ]}
-        >
-          <View style={[styles.docsIcon, { backgroundColor: colors.brandTertiary }]}>
-            <Shield color={colors.brandPrimary} size={18} strokeWidth={2} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.docsEyebrow, { color: colors.brandPrimary }]}>
-              CLEARANCE PORTAL
-            </Text>
-            <Text style={[styles.docsTitle, { color: colors.onSurface }]}>
-              Direitos & conflitos
-            </Text>
-            <Text style={[styles.docsSub, { color: colors.muted }]}>
-              Samples · territórios · pendências jurídicas
-            </Text>
-          </View>
-          <ArrowUpRight color={colors.muted} size={20} strokeWidth={2} />
-        </TouchableOpacity>
-
         {/* Trending on TikTok */}
         <SectionHeader
           eyebrow="RADAR"
-          title="Heating up on TikTok"
-          subtitle="Catalog tracks trending organically — pitch before the competition"
+          title="Esquentando no TikTok"
+          subtitle="Faixas do catálogo em alta — faça o pitch antes da concorrência"
         />
         <ScrollView
           horizontal
@@ -250,9 +169,9 @@ export default function RadarHome() {
 
         {/* Browse by Brand */}
         <SectionHeader
-          eyebrow="MATCH BY BRAND"
-          title="Browse by industry"
-          subtitle="Every track is tagged for the brand categories it fits best"
+          eyebrow="MATCH POR MARCA"
+          title="Navegue por indústria"
+          subtitle="Cada faixa é tagueada pelas categorias de marca que combinam"
         />
         <View style={styles.brandGrid}>
           {brands.data?.map((b) => (
@@ -271,7 +190,7 @@ export default function RadarHome() {
                 {b.label}
               </Text>
               <Text style={[styles.brandCount, { color: colors.brandPrimary }]}>
-                {b.track_count} tracks
+                {b.track_count} faixas
               </Text>
             </TouchableOpacity>
           ))}
@@ -280,8 +199,8 @@ export default function RadarHome() {
         {/* Hot Briefings */}
         <SectionHeader
           eyebrow="INBOX"
-          title="Hot briefings"
-          subtitle="Active client requests waiting on your team"
+          title="Briefings em alta"
+          subtitle="Pedidos ativos das agências esperando seu time"
         />
         <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
           {briefings.data?.slice(0, 4).map((b) => (
@@ -310,7 +229,7 @@ export default function RadarHome() {
                 </Text>
                 <View style={styles.briefFoot}>
                   <Text style={[styles.briefBudget, { color: colors.brandPrimary }]}>
-                    {formatUSD(b.budget_usd)}
+                    {formatBRL(b.budget_brl)}
                   </Text>
                   <Text style={[styles.briefMeta, { color: colors.muted }]}>
                     · {b.media} · {b.territory}
@@ -417,6 +336,13 @@ const styles = StyleSheet.create({
     lineHeight: 46,
     fontWeight: "700",
     letterSpacing: -1.2,
+  },
+  heroAppName: {
+    fontSize: 72,
+    lineHeight: 72,
+    fontWeight: "900",
+    letterSpacing: -2.4,
+    marginTop: 8,
   },
   heroSub: {
     fontSize: 15,

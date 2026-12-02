@@ -19,7 +19,7 @@ import { api } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { StatusPill } from "@/src/components/StatusPill";
 
-function formatUSD(n: number) {
+function formatBRL(n: number) {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
   return `$${n}`;
@@ -94,7 +94,7 @@ export default function BriefingDetail() {
           <MetaCard
             icon={<Tv color={colors.muted} size={16} strokeWidth={2} />}
             label="Budget"
-            value={formatUSD(b.budget_usd)}
+            value={formatBRL(b.budget_brl)}
             accent={colors.brandPrimary}
           />
           <MetaCard

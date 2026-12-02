@@ -41,7 +41,8 @@ export type Track = {
   trending_delta: string;
   peak_moment_sec: number;
   description: string;
-  base_price_usd: number;
+  base_price_brl: number;
+  label?: string;
   brand_categories?: string[];
 };
 
@@ -50,12 +51,12 @@ export type Briefing = {
   client: string;
   project: string;
   brief: string;
-  budget_usd: number;
+  budget_brl: number;
   media: string;
   territory: string;
   duration_months: number;
   exclusivity: string;
-  status: "urgent" | "in-negotiation" | "shortlisted" | "closed-won";
+  status: "urgente" | "em-negociação" | "shortlist" | "fechado";
   matched_tracks: string[];
   created_at: string;
   tracks?: Track[];
@@ -79,16 +80,16 @@ export type Dashboard = {
   urgent: number;
   in_negotiation: number;
   won_this_week: number;
-  pipeline_value_usd: number;
+  pipeline_value_brl: number;
   catalog_size: number;
 };
 
 export type LicenseQuote = {
   track_id: string;
-  base_price_usd: number;
-  low_usd: number;
-  mid_usd: number;
-  high_usd: number;
+  base_price_brl: number;
+  low_brl: number;
+  mid_brl: number;
+  high_brl: number;
   multiplier: number;
   breakdown: {
     territory: number;

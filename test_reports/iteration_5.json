@@ -1,0 +1,33 @@
+{
+  "summary": "Retested the 4 bug fixes from iteration_4. All 4 pass. #1 Chip overflow: on a 390x844 viewport all 18 reason chips across 6 cards fit inside the card (chip right edge x=357, card right edge x=374, scrollWidth == clientWidth so nothing is clipped). Long reasons (84-134 chars) wrap to 2-3 lines inside the chip (heights 36-48px). The document has no horizontal overflow (scrollWidth 390). #2 Accuracy bar: width now equals pct. The 78% card measures fill 253px of a 324px track (78.0%), and 80/73/70/65/58 match the same way. Confirmed with a screenshot. #3 GET /api/docs/comercial renders 'Pipeline atual (live · direto do dashboard): R$ 7,1M em negociação'. The HTML does not contain '{{LIVE_PIPELINE_USD}}', '{{LIVE_PIPELINE_BRL}}', 'pipeline_value_usd' or a standalone 'US$ 0'. #4 POST /api/vibe-search 'sertanejo feminino emocional' returns 6 matches, confidences [80,76,68,63,59,55], all between 55 and 80 and sorted descending, each with 3 Portuguese reasons. No LLM fallback appeared in the backend logs during this run. Unit test of the _extract_first_json helper, pulled from the server.py source: it correctly handles trailing commentary, a leading preamble, and braces or escaped quotes inside strings. No deprecated Expo packages found in the files reviewed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/docs/comercial (memory/spec_comercial.md)", "issue": "The pipeline line is now R$. The rest of the commercial spec still uses US$/USD (CAPEX/OPEX table headers 'USD' and 'USD / ano', 'US$ 900.000', 'US$ 914.000', 'US$ 45.000', and per-unit costs such as 'US$ 0,08'). This is outside the scope of this fix, but it does not fit the BRL-first pt-BR overhaul if the user wants every value in R$."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Vibe MatchCard", "issues": ["Minor: the accuracy bar sits almost flush against the artwork and title row below it (gap of about 4px). An 8px marginBottom would give it room to breathe."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter5_bugfixes.py", "/app/test_reports/pytest/pytest_iter5.xml"],
+  "action_items": [
+    "Optional: convert the remaining US$/USD figures in /app/memory/spec_comercial.md (CAPEX/OPEX tables and unit costs) to R$ if the whole commercial doc should be BRL.",
+    "Optional: the 'LIVE_PIPELINE_USD' key name is still used in spec_comercial.md:13 and kept as a legacy alias in docs.py:95. Rename the placeholder to {{LIVE_PIPELINE_BRL}} and drop the alias plus the _fmt_usd wrapper (dead code)."
+  ],
+  "critical_code_review_comments": [
+    "server.py: _extract_first_json is defined inside the request handler. Move it to module level (or use json.JSONDecoder().raw_decode from the first '{') so it is reusable and unit-testable.",
+    "docs.py:86-88 _fmt_usd is now a misleading alias that returns BRL. Remove it once the markdown placeholder is renamed."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter5_bugfixes.py"],
+  "success_rate": {"backend": "100% (4/4)", "frontend": "100% (2/2 UI bug fixes verified)"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: export EXPO_PUBLIC_BACKEND_URL=<frontend/.env value>; cd /app/backend; python -m pytest tests/test_iter5_bugfixes.py -n 0 -v -s. Note that the doc contains unit costs like 'US$ 0,08', so a plain substring check for 'US$ 0' gives a false positive. Use the regex US\\$ 0(?![,.\\d]). In the UI, measure the chips via the sibling of the 'POR QUE COMBINA' label inside [data-testid^=match-trk_], and the bar via the child div whose inline style width ends in '%'.",
+  "rca_of_issue": "Not applicable. All previously reported bugs are verified fixed."
+}

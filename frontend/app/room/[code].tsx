@@ -35,7 +35,7 @@ import { StatusPill } from "@/src/components/StatusPill";
 
 const BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL as string;
 
-function formatUSD(n: number) {
+function formatBRL(n: number) {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
   return `$${n}`;
@@ -207,7 +207,7 @@ export default function DealRoomScreen() {
             <View style={styles.metaCell}>
               <Text style={[styles.metaLbl, { color: colors.muted }]}>BUDGET</Text>
               <Text style={[styles.metaVal, { color: colors.brandPrimary }]}>
-                {formatUSD(r.briefing.budget_usd)}
+                {formatBRL(r.briefing.budget_brl)}
               </Text>
             </View>
             <View style={styles.metaCell}>
@@ -322,10 +322,10 @@ export default function DealRoomScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.quoteLbl, { color: colors.muted }]}>QUOTE</Text>
                       <Text style={[styles.quoteMid, { color: colors.onSurface }]}>
-                        {formatUSD(q.quote_mid)}
+                        {formatBRL(q.quote_mid)}
                       </Text>
                       <Text style={[styles.quoteRange, { color: colors.muted }]}>
-                        {formatUSD(q.quote_low)} – {formatUSD(q.quote_high)}
+                        {formatBRL(q.quote_low)} – {formatBRL(q.quote_high)}
                       </Text>
                     </View>
                     <View style={styles.voteRow}>

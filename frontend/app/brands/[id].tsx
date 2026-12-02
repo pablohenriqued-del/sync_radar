@@ -17,10 +17,10 @@ import { api, Track, BrandCategory } from "@/src/api";
 import { useTheme, spacing, radius } from "@/src/theme";
 import { StatusPill } from "@/src/components/StatusPill";
 
-function formatUSD(n: number) {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n}`;
+function formatBRL(n: number) {
+  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(1)}M`.replace(".", ",");
+  if (n >= 1_000) return `R$ ${(n / 1_000).toFixed(0)}k`;
+  return `R$ ${n}`;
 }
 
 export default function BrandDetail() {
@@ -129,9 +129,9 @@ export default function BrandDetail() {
               <Text style={[styles.metaLbl, { color: colors.muted }]}>AVG. FEE</Text>
               <Text style={[styles.metaVal, { color: colors.brandPrimary }]}>
                 {displayCount > 0
-                  ? formatUSD(
+                  ? formatBRL(
                       Math.round(
-                        displayTracks.reduce((a, t) => a + t.base_price_usd, 0) / displayCount,
+                        displayTracks.reduce((a, t) => a + t.base_price_brl, 0) / displayCount,
                       ),
                     )
                   : "—"}

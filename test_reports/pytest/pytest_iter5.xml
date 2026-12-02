@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="19.439" timestamp="2026-12-02T08:45:33.966910+00:00" hostname="agent-env-a8c540c6-5fe4-4f6f-a1da-52c0c40c0ea9"><testcase classname="tests.test_iter5_bugfixes.TestDocsComercial" name="test_dashboard_has_brl" time="0.333" /><testcase classname="tests.test_iter5_bugfixes.TestDocsComercial" name="test_docs_comercial_pipeline_brl" time="0.199"><failure message="assert 'US$ 0' not in '&lt;!doctype h...dy&gt;\n&lt;/html&gt;'&#10;  &#10;  'US$ 0' is contained here:&#10;    &lt;!doctype html&gt;&#10;    &lt;html lang=&quot;pt-BR&quot;&gt;&#10;    &lt;head&gt;&#10;    &lt;meta charset=&quot;utf-8&quot; /&gt;&#10;    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot; /&gt;...&#10;  &#10;  ...Full output truncated (746 lines hidden), use '-vv' to show">self = &lt;test_iter5_bugfixes.TestDocsComercial object at 0xf8492e50e410&gt;
+
+    def test_docs_comercial_pipeline_brl(self):
+        r = requests.get(f"{BASE_URL}/api/docs/comercial", timeout=30)
+        assert r.status_code == 200
+        html = r.text
+        assert "{{LIVE_PIPELINE_USD}}" not in html
+        assert "{{LIVE_PIPELINE_BRL}}" not in html
+        assert "pipeline_value_usd" not in html
+&gt;       assert "US$ 0" not in html
+E       assert 'US$ 0' not in '&lt;!doctype h...dy&gt;\n&lt;/html&gt;'
+E         
+E         'US$ 0' is contained here:
+E           &lt;!doctype html&gt;
+E           &lt;html lang="pt-BR"&gt;
+E           &lt;head&gt;
+E           &lt;meta charset="utf-8" /&gt;
+E           &lt;meta name="viewport" content="width=device-width, initial-scale=1" /&gt;...
+E         
+E         ...Full output truncated (746 lines hidden), use '-vv' to show
+
+tests/test_iter5_bugfixes.py:29: AssertionError</failure></testcase><testcase classname="tests.test_iter5_bugfixes.TestVibeSearch" name="test_vibe_sertanejo" time="18.829" /></testsuite></testsuites>

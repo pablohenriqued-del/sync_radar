@@ -23,10 +23,10 @@ const FILTERS: { id: string; label: string; status?: Briefing["status"] }[] = [
   { id: "closed-won", label: "Closed-Won", status: "closed-won" },
 ];
 
-function formatUSD(n: number) {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n}`;
+function formatBRL(n: number) {
+  if (n >= 1_000_000) return `R$ ${(n / 1_000_000).toFixed(1)}M`.replace(".", ",");
+  if (n >= 1_000) return `R$ ${(n / 1_000).toFixed(0)}k`;
+  return `R$ ${n}`;
 }
 
 function daysAgo(iso: string) {
@@ -140,7 +140,7 @@ export default function BriefingsScreen() {
               <View style={styles.metaCell}>
                 <Text style={[styles.metaLabel, { color: colors.muted }]}>BUDGET</Text>
                 <Text style={[styles.metaVal, { color: colors.brandPrimary }]}>
-                  {formatUSD(b.budget_usd)}
+                  {formatBRL(b.budget_brl)}
                 </Text>
               </View>
               <View style={[styles.metaDivider, { backgroundColor: colors.border }]} />

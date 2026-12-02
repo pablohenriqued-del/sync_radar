@@ -46,37 +46,19 @@ BRANDS: Dict[str, Dict] = {
     "sony": {
         "id": "sony",
         "label": "Sony Music",
-        "tagline": "sync licensing intelligence",
+        "tagline": "inteligência de sync licensing",
         "accent": "#D91627",
         "accent_soft": "rgba(217, 22, 39, 0.16)",
         "surface": "#030303",
         "hero_image": "https://images.pexels.com/photos/14212135/pexels-photo-14212135.jpeg",
     },
-    "universal": {
-        "id": "universal",
-        "label": "Universal Music Group",
-        "tagline": "sync licensing intelligence",
-        "accent": "#0066FF",
-        "accent_soft": "rgba(0, 102, 255, 0.18)",
-        "surface": "#020714",
-        "hero_image": "https://images.pexels.com/photos/1032658/pexels-photo-1032658.jpeg",
-    },
-    "warner": {
-        "id": "warner",
-        "label": "Warner Music",
-        "tagline": "sync licensing intelligence",
-        "accent": "#00A99D",
-        "accent_soft": "rgba(0, 169, 157, 0.18)",
-        "surface": "#031316",
-        "hero_image": "https://images.pexels.com/photos/1105666/pexels-photo-1105666.jpeg",
-    },
-    "bmg": {
-        "id": "bmg",
-        "label": "BMG",
-        "tagline": "publishing intelligence",
-        "accent": "#FF6B00",
-        "accent_soft": "rgba(255, 107, 0, 0.18)",
-        "surface": "#0f0803",
+    "somlivre": {
+        "id": "somlivre",
+        "label": "Som Livre",
+        "tagline": "inteligência de sync licensing",
+        "accent": "#F2B705",
+        "accent_soft": "rgba(242, 183, 5, 0.18)",
+        "surface": "#0A0804",
         "hero_image": "https://images.pexels.com/photos/1763067/pexels-photo-1763067.jpeg",
     },
 }
@@ -93,17 +75,25 @@ def list_brands() -> List[Dict]:
 # ---------------------------------------------------------------------------
 # Live numbers — inject current dashboard KPIs into the commercial spec
 # ---------------------------------------------------------------------------
-def _fmt_usd(n: int) -> str:
+def _fmt_brl(n: int) -> str:
     if n >= 1_000_000:
-        return f"US$ {n/1_000_000:.1f}M"
+        return f"R$ {n/1_000_000:.1f}M".replace(".", ",")
     if n >= 1_000:
-        return f"US$ {n/1_000:.0f}k"
-    return f"US$ {n}"
+        return f"R$ {n/1_000:.0f}k"
+    return f"R$ {n}"
+
+
+# Legacy alias for any markdown templates still using {{LIVE_PIPELINE_USD}}
+def _fmt_usd(n: int) -> str:
+    return _fmt_brl(n)
 
 
 def build_live_ctx(dashboard: dict) -> Dict[str, str]:
+    pipeline = dashboard.get("pipeline_value_brl", dashboard.get("pipeline_value_usd", 0))
+    pipeline_str = _fmt_brl(pipeline)
     return {
-        "LIVE_PIPELINE_USD": _fmt_usd(dashboard.get("pipeline_value_usd", 0)),
+        "LIVE_PIPELINE_USD": pipeline_str,  # legacy key, now shows BRL
+        "LIVE_PIPELINE_BRL": pipeline_str,
         "LIVE_BRIEFINGS": str(dashboard.get("total_briefings", 0)),
         "LIVE_URGENT": str(dashboard.get("urgent", 0)),
         "LIVE_IN_NEGOTIATION": str(dashboard.get("in_negotiation", 0)),

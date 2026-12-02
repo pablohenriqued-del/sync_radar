@@ -22,7 +22,7 @@ from catalog import (
     DURATION_MULT,
     EXCLUSIVITY_MULT,
 )
-from catalog_extra import BRAND_CATEGORIES, BRAND_MAP_EXISTING, NEW_TRACKS
+from catalog_extra import BRAND_CATEGORIES
 from clearance import (
     CLEARANCE_CONFLICTS,
     SEVERITY_ORDER,
@@ -42,13 +42,14 @@ from docs import (
     render_doc_pptx,
 )
 
-# Merge: backfill brand_categories on the first 30 tracks and append 70 new ones.
+# Use the new BR catalog directly. Brand_categories kept as an optional
+# metadata tag for the brand filter screen; empty for tracks that don't have
+# specific tagging.
 CATALOG = []
 for t in _BASE_CATALOG:
     t2 = dict(t)
-    t2["brand_categories"] = BRAND_MAP_EXISTING.get(t["id"], [])
+    t2.setdefault("brand_categories", [])
     CATALOG.append(t2)
-CATALOG.extend(NEW_TRACKS)
 
 
 def get_track(track_id: str):
@@ -94,19 +95,19 @@ class VibeSearchResponse(BaseModel):
 class LicenseQuoteRequest(BaseModel):
     track_id: str
     territory: Literal[
-        "worldwide", "north-america", "europe", "latin-america", "asia-pacific", "single-country"
+        "brasil", "brasil-lusofonia", "latam", "mundial", "regional-estadual", "capital-unica"
     ]
-    media: Literal["tv", "digital", "social", "cinema", "in-store", "streaming", "game"]
+    media: Literal["tv-aberta", "tv-fechada", "digital", "redes-sociais", "cinema", "ooh", "streaming", "game", "radio"]
     duration_months: int  # 3, 6, 12, 24, 60
-    exclusivity: Literal["non-exclusive", "category-exclusive", "fully-exclusive"]
+    exclusivity: Literal["não-exclusivo", "exclusivo-categoria", "totalmente-exclusivo"]
 
 
 class LicenseQuoteResponse(BaseModel):
     track_id: str
-    base_price_usd: int
-    low_usd: int
-    mid_usd: int
-    high_usd: int
+    base_price_brl: int
+    low_brl: int
+    mid_brl: int
+    high_brl: int
     multiplier: float
     breakdown: dict
 
@@ -204,16 +205,16 @@ async def get_briefing(brief_id: str):
 
 def _dashboard_data() -> dict:
     total_briefings = len(BRIEFINGS)
-    urgent = sum(1 for b in BRIEFINGS if b["status"] == "urgent")
-    in_neg = sum(1 for b in BRIEFINGS if b["status"] == "in-negotiation")
-    won = sum(1 for b in BRIEFINGS if b["status"] == "closed-won")
-    pipeline_value = sum(b["budget_usd"] for b in BRIEFINGS if b["status"] != "closed-won")
+    urgent = sum(1 for b in BRIEFINGS if b["status"] == "urgente")
+    in_neg = sum(1 for b in BRIEFINGS if b["status"] == "em-negociação")
+    won = sum(1 for b in BRIEFINGS if b["status"] == "fechado")
+    pipeline_value = sum(b["budget_brl"] for b in BRIEFINGS if b["status"] != "fechado")
     return {
         "total_briefings": total_briefings,
         "urgent": urgent,
         "in_negotiation": in_neg,
         "won_this_week": won,
-        "pipeline_value_usd": pipeline_value,
+        "pipeline_value_brl": pipeline_value,
         "catalog_size": len(CATALOG),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -234,7 +235,7 @@ async def calculate_license(req: LicenseQuoteRequest):
     if not track:
         raise HTTPException(status_code=404, detail="Track not found")
 
-    base = track["base_price_usd"]
+    base = track["base_price_brl"]
     territory_m = TERRITORY_MULT.get(req.territory, 1.0)
     media_m = MEDIA_MULT.get(req.media, 1.0)
     duration_m = DURATION_MULT.get(req.duration_months, 1.0)
@@ -247,10 +248,10 @@ async def calculate_license(req: LicenseQuoteRequest):
 
     return LicenseQuoteResponse(
         track_id=req.track_id,
-        base_price_usd=base,
-        low_usd=low,
-        mid_usd=mid,
-        high_usd=high,
+        base_price_brl=base,
+        low_brl=low,
+        mid_brl=mid,
+        high_brl=high,
         multiplier=round(total_mult, 3),
         breakdown={
             "territory": territory_m,
@@ -278,7 +279,7 @@ def _catalog_snapshot() -> str:
 
 
 def _fallback_match(brief: str, max_results: int = 6) -> VibeSearchResponse:
-    """Deterministic keyword scoring if LLM is unavailable."""
+    """Scoring determinístico por palavra-chave quando o LLM está indisponível."""
     brief_lower = brief.lower()
     scored = []
     for t in CATALOG:
@@ -287,6 +288,9 @@ def _fallback_match(brief: str, max_results: int = 6) -> VibeSearchResponse:
             if m.lower() in brief_lower:
                 score += 3
         if t["genre"].lower() in brief_lower:
+            score += 2
+        # Preferência brasileira: tracks com publisher brasileiro sobem no ranking
+        if "brasil" in (t.get("publisher", "") or "").lower() or "brasil" in (t.get("label", "") or "").lower():
             score += 2
         for b in t.get("brand_categories", []):
             if b.replace("-", " ") in brief_lower or b in brief_lower:
@@ -301,22 +305,25 @@ def _fallback_match(brief: str, max_results: int = 6) -> VibeSearchResponse:
     matches = [
         VibeMatch(
             track_id=t["id"],
-            confidence=min(95, 55 + s * 5),
-            reasons=[f"Matches mood: {', '.join(t['mood'][:2])}", f"{t['genre']}"],
+            confidence=min(80, 45 + s * 5),  # cap em 80%
+            reasons=[
+                f"Combina com o mood: {', '.join(t['mood'][:2])}",
+                f"Gênero {t['genre']} alinhado ao briefing",
+            ],
             hook_moment_sec=t["peak_moment_sec"],
         )
         for s, t in top
     ]
     return VibeSearchResponse(
         brief=brief,
-        summary="Curated from Sony catalog using keyword + brand resonance.",
+        summary="Curadoria do catálogo Sony Music + Som Livre por afinidade de mood e marca.",
         matches=matches,
     )
 
 
 @api_router.post("/vibe-search", response_model=VibeSearchResponse)
 async def vibe_search(req: VibeSearchRequest):
-    """Use Claude Sonnet to interpret a creative brief and rank tracks."""
+    """Usa Claude Sonnet para interpretar o briefing criativo e ranquear faixas."""
     if not EMERGENT_LLM_KEY:
         return _fallback_match(req.brief, req.max_results)
 
@@ -324,28 +331,39 @@ async def vibe_search(req: VibeSearchRequest):
         from emergentintegrations.llm.chat import LlmChat, UserMessage
 
         system_msg = (
-            "You are Sync Radar's AI curator for Sony Music's sync licensing team. "
-            "Given a creative brief from an ad agency / film / brand, you rank tracks "
-            "from Sony's catalog by fit and explain WHY in 2-3 short chip-style reasons.\n\n"
-            "IMPORTANT: match not just mood but also BRAND CATEGORY (the `brands:` field). "
-            "If the brief mentions a category (automotive, tech, luxury, fashion, beauty, sports, "
-            "food-beverage, travel, banking, telecom-streaming, gaming, film-trailer, family-kids, "
-            "sustainability, retail, pharma-health), heavily weight tracks whose brands include it.\n\n"
-            "You MUST respond with ONLY a valid JSON object matching this schema:\n"
+            "Você é o curador de IA do Sync Radar, atendendo o time de sync licensing da Sony Music "
+            "e da Som Livre no Brasil. A partir de um briefing criativo de agência / filme / marca, "
+            "você ranqueia faixas do catálogo Sony Music Brasil + Som Livre (com apoio pontual de "
+            "repertório internacional da Sony) por afinidade e explica POR QUÊ em 2-3 motivos "
+            "curtos em formato de chip.\n\n"
+            "REGRAS DE RANQUEAMENTO (em ordem de prioridade):\n"
+            "1. Prefira SEMPRE faixas brasileiras (publisher contém 'Brasil', ou Som Livre).\n"
+            "2. Faixas internacionais entram apenas como alternativa quando o briefing pedir "
+            "explicitamente referência estrangeira ou quando não houver match bom em BR.\n"
+            "3. Atente ao MOOD e GÊNERO descritos no briefing.\n"
+            "4. Se o briefing menciona uma categoria (automotive, tech, luxury, fashion, beauty, "
+            "sports, food-beverage, travel, banking, telecom-streaming, gaming, film-trailer, "
+            "family-kids, sustainability, retail, pharma-health), pondere o campo brands.\n\n"
+            "IMPORTANTE SOBRE CONFIDENCE:\n"
+            "- A confidence máxima permitida é 80 (nunca retorne acima disso).\n"
+            "- Mínima para aparecer na lista: 55.\n"
+            "- Seja realista. Não infle percentuais. O time comercial precisa confiar nos números.\n\n"
+            "FORMATO DE RESPOSTA — APENAS JSON válido com este schema:\n"
             "{\n"
-            '  "summary": "<one line curator note>",\n'
+            '  "summary": "<linha única resumindo a curadoria>",\n'
             '  "matches": [\n'
             '    {\n'
             '      "track_id": "trk_xxx",\n'
-            '      "confidence": 0-100,\n'
-            '      "reasons": ["short reason 1", "short reason 2"],\n'
+            '      "confidence": 55-80,\n'
+            '      "reasons": ["motivo curto 1", "motivo curto 2", "motivo curto 3"],\n'
             '      "hook_moment_sec": <int>\n'
             "    }\n"
             "  ]\n"
-            "}\n"
-            f"Return exactly {req.max_results} matches, sorted by confidence descending. "
-            "Only use track_ids from the catalog below.\n\n"
-            f"CATALOG:\n{_catalog_snapshot()}"
+            "}\n\n"
+            "Textos (summary e reasons) OBRIGATORIAMENTE em português brasileiro. "
+            f"Retorne exatamente {req.max_results} matches, ordenados por confidence decrescente. "
+            "Só use track_ids que existem no catálogo abaixo.\n\n"
+            f"CATÁLOGO:\n{_catalog_snapshot()}"
         )
 
         chat = LlmChat(
@@ -354,37 +372,76 @@ async def vibe_search(req: VibeSearchRequest):
             system_message=system_msg,
         ).with_model("anthropic", "claude-sonnet-4-6")
 
-        user_msg = UserMessage(text=f"BRIEF:\n{req.brief}")
+        user_msg = UserMessage(text=f"BRIEFING:\n{req.brief}")
         response_text = await chat.send_message(user_msg)
 
-        # Strip code fences
         cleaned = response_text.strip()
         if cleaned.startswith("```"):
             cleaned = re.sub(r"^```(?:json)?", "", cleaned).strip()
             cleaned = re.sub(r"```$", "", cleaned).strip()
 
-        data = json.loads(cleaned)
+        # Robust JSON extraction: find the first balanced {...} block in case
+        # the model added commentary before/after.
+        def _extract_first_json(s: str) -> str:
+            start = s.find("{")
+            if start < 0:
+                return s
+            depth = 0
+            in_str = False
+            esc = False
+            for i in range(start, len(s)):
+                ch = s[i]
+                if in_str:
+                    if esc:
+                        esc = False
+                    elif ch == "\\":
+                        esc = True
+                    elif ch == '"':
+                        in_str = False
+                else:
+                    if ch == '"':
+                        in_str = True
+                    elif ch == "{":
+                        depth += 1
+                    elif ch == "}":
+                        depth -= 1
+                        if depth == 0:
+                            return s[start : i + 1]
+            return s[start:]
+
+        try:
+            data = json.loads(cleaned)
+        except json.JSONDecodeError:
+            data = json.loads(_extract_first_json(cleaned))
         matches = []
         for m in data.get("matches", [])[: req.max_results]:
             tid = m.get("track_id")
             if not get_track(tid):
                 continue
+            # Hard cap at 80% regardless of what the LLM returned
+            conf = int(m.get("confidence", 65))
+            conf = min(80, max(0, conf))
             matches.append(
                 VibeMatch(
                     track_id=tid,
-                    confidence=int(m.get("confidence", 70)),
+                    confidence=conf,
                     reasons=list(m.get("reasons", []))[:3],
                     hook_moment_sec=int(
                         m.get("hook_moment_sec", get_track(tid)["peak_moment_sec"])
                     ),
                 )
             )
+        # Sort descending by confidence
+        matches.sort(key=lambda x: x.confidence, reverse=True)
         if not matches:
             return _fallback_match(req.brief, req.max_results)
 
         return VibeSearchResponse(
             brief=req.brief,
-            summary=data.get("summary", "AI-curated matches from Sony catalog."),
+            summary=data.get(
+                "summary",
+                "Curadoria do catálogo Sony Music + Som Livre por afinidade de briefing.",
+            ),
             matches=matches,
         )
     except Exception as e:
@@ -409,21 +466,23 @@ class PitchEmailResponse(BaseModel):
 
 
 def _fallback_pitch(track: dict, agency: str, campaign: str, first_name: Optional[str]) -> PitchEmailResponse:
-    hello = f"Hi {first_name}," if first_name else f"Hi {agency} team,"
-    subject = f"{track['title']} · {track['artist']} — a Sony catalog pick for {campaign}"
+    hello = f"Olá {first_name}," if first_name else f"Olá, time {agency},"
+    subject = f"{track['title']} · {track['artist']} — sugestão do catálogo {track.get('label','Sony Music')} para {campaign}"
     body = (
         f"{hello}\n\n"
-        f"Following up on the brief for {campaign}. I dropped a Sony catalog pick that fits the tone: "
-        f"'{track['title']}' by {track['artist']} ({track['year']}). "
-        f"It sits in the {track['genre'].lower()} lane with a mood we'd call "
-        f"{', '.join(track['mood'][:3])} — the peak moment lands at {track['peak_moment_sec']}s "
-        f"which cuts cleanly to 15/30/60s.\n\n"
-        f"Rights are pre-checked: composers on file ({', '.join(track['composers'])}), "
-        f"{'no samples' if not track['has_samples'] else 'samples cleared'}, "
-        f"available for {', '.join(track['territories_available'])}. "
-        f"Base sync fee starts at ${track['base_price_usd']:,} — quote adjusts to territory, media and term.\n\n"
-        f"Happy to send the auto-cut and a live quote in the app. Let me know if you want a hold.\n\n"
-        f"— Sony Music Sync Team"
+        f"Dando sequência ao briefing de {campaign}, selecionei uma faixa do catálogo "
+        f"{track.get('label','Sony Music')} que combina com o tom pedido: "
+        f"'{track['title']}', de {track['artist']} ({track['year']}). "
+        f"É {track['genre'].lower()} com um clima que descreveria como "
+        f"{', '.join(track['mood'][:3])} — o pico expressivo acontece aos {track['peak_moment_sec']}s "
+        f"e corta limpo em 15/30/60s.\n\n"
+        f"Direitos pré-verificados: composição assinada por {', '.join(track['composers'])}, "
+        f"{'sem samples' if not track['has_samples'] else 'samples liberados'}, "
+        f"disponível para {', '.join(track['territories_available'])}. "
+        f"Fee base a partir de R$ {track['base_price_brl']:,.0f}".replace(",", ".")
+        + " — o valor final se ajusta ao território, mídia e janela.\n\n"
+        f"Posso enviar o auto-cut e uma cotação ao vivo pelo app. Me avise se quiser fazer um hold.\n\n"
+        f"— Time de Sync, {track.get('label','Sony Music')}"
     )
     return PitchEmailResponse(subject=subject, body=body, source="fallback")
 
@@ -441,26 +500,28 @@ async def pitch_email(req: PitchEmailRequest):
         from emergentintegrations.llm.chat import LlmChat, UserMessage
 
         sys_msg = (
-            "You are a Sony Music sync licensing rep writing a short, tasteful pitch email "
-            "to an agency. Warm, concise, expert. Reference the track's actual mood, era, "
-            "and brand fit — never invent facts. Output ONLY valid JSON: "
+            "Você é um representante de sync licensing da Sony Music / Som Livre escrevendo "
+            "um email curto e elegante em português brasileiro para uma agência. "
+            "Tom: caloroso, conciso, especialista. Referencie o mood, a época e o fit com a marca da faixa — "
+            "nunca invente fatos. Retorne APENAS JSON válido: "
             '{"subject": "...", "body": "..."}. '
-            "Body should be 90-140 words, one greeting line, 2 tight paragraphs, and a friendly sign-off from the Sony Music Sync Team. "
-            "No markdown, no bullet lists, no emojis."
+            "O corpo deve ter 90-140 palavras, uma linha de saudação, 2 parágrafos enxutos e uma "
+            "assinatura amigável do Time de Sync. Sem markdown, sem bullets, sem emojis."
         )
         track_ctx = (
-            f"Track: {track['title']} — {track['artist']} ({track['year']}), {track['genre']}. "
-            f"Mood: {', '.join(track['mood'])}. Energy {track['energy']}, BPM {track['bpm']}. "
-            f"Peak at {track['peak_moment_sec']}s. Composers: {', '.join(track['composers'])}. "
-            f"Samples: {'yes — ' + (track.get('sample_info') or '') if track.get('has_samples') else 'no samples'}. "
-            f"Territories: {', '.join(track['territories_available'])}. "
-            f"Base sync fee: ${track['base_price_usd']:,}. Description: {track['description']} "
-            f"Brand fit: {', '.join(track.get('brand_categories', []))}."
+            f"Faixa: {track['title']} — {track['artist']} ({track['year']}), {track['genre']}. "
+            f"Mood: {', '.join(track['mood'])}. Energia {track['energy']}, BPM {track['bpm']}. "
+            f"Pico aos {track['peak_moment_sec']}s. Compositores: {', '.join(track['composers'])}. "
+            f"Samples: {'sim — ' + (track.get('sample_info') or '') if track.get('has_samples') else 'sem samples'}. "
+            f"Territórios: {', '.join(track['territories_available'])}. "
+            f"Fee base: R$ {track['base_price_brl']:,.0f}. Descrição: {track['description']} "
+            f"Gravadora: {track.get('label','Sony Music')}. "
+            f"Fit com marca: {', '.join(track.get('brand_categories', []))}."
         )
         user_txt = (
-            f"Agency: {req.agency}. Campaign: {req.campaign}. "
-            f"Contact first name: {req.contact_first_name or 'not provided'}.\n\n"
-            f"Track context:\n{track_ctx}"
+            f"Agência: {req.agency}. Campanha: {req.campaign}. "
+            f"Primeiro nome do contato: {req.contact_first_name or 'não informado'}.\n\n"
+            f"Contexto da faixa:\n{track_ctx}"
         )
 
         chat = LlmChat(
@@ -520,9 +581,9 @@ class DealRoomResponse(BaseModel):
 
 
 def _compute_quote(track: dict, req: Optional[LicenseQuoteRequest]) -> DealRoomTrack:
-    """Compute low/mid/high USD for a deal-room track. If no params, use base fee."""
+    """Compute low/mid/high (BRL) for a deal-room track. If no params, use base fee."""
     if req is None:
-        base = track["base_price_usd"]
+        base = track["base_price_brl"]
         return DealRoomTrack(
             track_id=track["id"],
             quote_low=int(base * 0.85),
@@ -534,7 +595,7 @@ def _compute_quote(track: dict, req: Optional[LicenseQuoteRequest]) -> DealRoomT
     d_m = DURATION_MULT.get(req.duration_months, 1.0)
     e_m = EXCLUSIVITY_MULT.get(req.exclusivity, 1.0)
     total = t_m * m_m * d_m * e_m
-    mid = int(track["base_price_usd"] * total)
+    mid = int(track["base_price_brl"] * total)
     return DealRoomTrack(
         track_id=track["id"],
         quote_low=int(mid * 0.85),

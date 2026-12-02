@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
 import { BlurView } from "expo-blur";
 import { StyleSheet, Platform, View } from "react-native";
-import { Radar, Sparkles, Inbox, Flame } from "lucide-react-native";
+import { Radar, Sparkles, Inbox, Flame, Briefcase } from "lucide-react-native";
 
 import { useTheme } from "@/src/theme";
 
@@ -68,6 +68,15 @@ export default function TabsLayout() {
           title: "Trends",
           tabBarIcon: ({ color, size }) => (
             <Flame color={color} size={size ?? 22} strokeWidth={1.8} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="business"
+        options={{
+          title: "Business",
+          tabBarIcon: ({ color, size }) => (
+            <Briefcase color={color} size={size ?? 22} strokeWidth={1.8} />
           ),
         }}
       />
