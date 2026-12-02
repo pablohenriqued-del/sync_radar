@@ -918,13 +918,16 @@ def _deal_doc_to_dict(doc: dict) -> dict:
         "generated_docs": doc.get("generated_docs", []),
         "created_at": doc.get("created_at", ""),
         "updated_at": doc.get("updated_at", doc.get("created_at", "")),
+        "sort_index": int(doc.get("sort_index", 0)),
         "custom": True,
     }
 
 
 async def _all_deals() -> List[dict]:
-    """Deals = briefings estáticos + custom criados pelo usuário (Mongo)."""
-    custom_docs = await db.deals.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    """Deals = briefings estáticos + custom criados pelo usuário (Mongo).
+    Custom deals vêm primeiro, ordenados por `sort_index` (ascendente) dentro
+    de cada status — mantém a ordem definida pelo usuário no Kanban."""
+    custom_docs = await db.deals.find({}, {"_id": 0}).sort("sort_index", 1).to_list(500)
     customs = [_deal_doc_to_dict(d) for d in custom_docs]
     out = []
     for b in BRIEFINGS:
@@ -934,6 +937,7 @@ async def _all_deals() -> List[dict]:
             "saved_quotes": [],
             "generated_docs": [],
             "updated_at": b.get("created_at", ""),
+            "sort_index": 999_999,  # built-in fica sempre no final
             "custom": False,
         })
     return customs + out
@@ -958,15 +962,15 @@ async def _find_deal(deal_id: str) -> Optional[dict]:
 
 @api_router.get("/deals")
 async def list_deals():
-    """Pipeline unificado de deals (built-in + criados no app)."""
+    """Pipeline unificado de deals (built-in + criados no app).
+    Mantém a ordem definida pelo usuário no Kanban (custom: sort_index asc;
+    built-in: no final)."""
     deals = await _all_deals()
     # Enriquecer com tracks
     enriched = []
     for d in deals:
         tracks = [get_track(tid) for tid in d.get("matched_tracks", []) if get_track(tid)]
         enriched.append({**d, "tracks": tracks})
-    # Ordem: mais novos primeiro
-    enriched.sort(key=lambda x: x.get("created_at", ""), reverse=True)
     return enriched
 
 
@@ -987,6 +991,9 @@ async def create_deal(req: DealCreateRequest):
     deadline_clean = _validate_deadline(req.deadline)
     deal_id = f"deal_{uuid.uuid4().hex[:10]}"
     now = datetime.now(timezone.utc).isoformat()
+    # Pega o maior sort_index da coluna de destino + 1 (deal entra no final)
+    last = await db.deals.find({"status": req.status}).sort("sort_index", -1).limit(1).to_list(1)
+    next_idx = (last[0].get("sort_index", 0) + 1) if last else 0
     doc = {
         "id": deal_id,
         "client": req.client.strip(),
@@ -1002,6 +1009,7 @@ async def create_deal(req: DealCreateRequest):
         "matched_tracks": [],
         "saved_quotes": [],
         "generated_docs": [],
+        "sort_index": next_idx,
         "created_at": now,
         "updated_at": now,
     }
@@ -1040,11 +1048,50 @@ async def update_deal(deal_id: str, req: DealUpdateRequest):
                 val = val.strip()
             update[field] = val
 
+    # Se mudou de coluna, zera para o fim da nova coluna
+    if "status" in update and update["status"] != doc.get("status"):
+        last = await db.deals.find({"status": update["status"]}).sort("sort_index", -1).limit(1).to_list(1)
+        update["sort_index"] = (last[0].get("sort_index", 0) + 1) if last else 0
+
     if "deadline" in body_keys:
         update["deadline"] = _validate_deadline(req.deadline)
 
     if len(update) > 1:
         await db.deals.update_one({"id": deal_id}, {"$set": update})
+    updated = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    return _deal_doc_to_dict(updated)
+
+
+class ReorderRequest(BaseModel):
+    direction: Literal["up", "down"]
+
+
+@api_router.post("/deals/{deal_id}/reorder")
+async def reorder_deal(deal_id: str, req: ReorderRequest):
+    """Move o deal uma posição para cima ou para baixo dentro da coluna.
+    Persiste a ordem no `sort_index` do Mongo para sobreviver a refreshes."""
+    doc = await db.deals.find_one({"id": deal_id})
+    if not doc:
+        raise HTTPException(status_code=400, detail="Só é possível reordenar deals criados no app")
+
+    # Pega todos os deals da mesma coluna, ordenados
+    column = await db.deals.find({"status": doc["status"]}).sort("sort_index", 1).to_list(500)
+    ids = [d["id"] for d in column]
+    if deal_id not in ids:
+        raise HTTPException(status_code=404, detail="Deal não está na coluna atual")
+    idx = ids.index(deal_id)
+    target = idx - 1 if req.direction == "up" else idx + 1
+    if target < 0 or target >= len(ids):
+        # Já está no topo/fim, no-op
+        return _deal_doc_to_dict(doc)
+
+    # Swap sort_index entre o deal e o vizinho
+    neighbor = column[target]
+    my_idx = doc.get("sort_index", idx)
+    neighbor_idx = neighbor.get("sort_index", target)
+    await db.deals.update_one({"id": deal_id}, {"$set": {"sort_index": neighbor_idx}})
+    await db.deals.update_one({"id": neighbor["id"]}, {"$set": {"sort_index": my_idx}})
+
     updated = await db.deals.find_one({"id": deal_id}, {"_id": 0})
     return _deal_doc_to_dict(updated)
 
@@ -1450,6 +1497,21 @@ async def pitch_onepager_pdf(track_id: str, deal_id: Optional[str] = None):
         if wordmark_b64 else "<div style='font:800 20px Georgia,serif;color:#fff;letter-spacing:4px;'>SONY MUSIC</div>"
     )
 
+    # Carrega a capa oficial do álbum em base64 para o header hero
+    cover_img_html = ""
+    artwork_url = track.get("artwork_url", "") or ""
+    cover_name = artwork_url.rstrip("/").split("/")[-1].split("?")[0]
+    if re.fullmatch(r"(cover_[a-f0-9]+|official_trk_[0-9]+)\.(jpg|jpeg|png|webp)", cover_name):
+        cover_path = Path(__file__).parent / "static" / "covers" / cover_name
+        if cover_path.exists():
+            cover_b64 = base64.b64encode(cover_path.read_bytes()).decode()
+            ext = cover_name.rsplit(".", 1)[-1].lower()
+            mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+            cover_img_html = (
+                f"<img src='data:{mime};base64,{cover_b64}' alt='capa' "
+                "class='cover-art' />"
+            )
+
     mood_pills = "".join(f"<span class=\"pill\">{e(m)}</span>" for m in track["mood"])
     composers_str = ", ".join(track['composers'])
 
@@ -1465,10 +1527,14 @@ async def pitch_onepager_pdf(track_id: str, deal_id: Optional[str] = None):
   .hdr .doc-kind {{ font-size: 10pt; letter-spacing: 3px; color: #D91627; font-weight: 800; }}
 
   /* Hero band */
-  .hero {{ padding: 40px 40px 28px; border-bottom: 1px solid #ececec; }}
+  .hero {{ padding: 40px 40px 28px; border-bottom: 1px solid #ececec; display: table; width: 100%; }}
+  .hero-cell {{ display: table-cell; vertical-align: middle; }}
+  .hero-text {{ width: 68%; padding-right: 20px; }}
+  .hero-cover {{ width: 32%; text-align: right; }}
   .hero .eyebrow {{ font-size: 9pt; letter-spacing: 3px; color: #D91627; font-weight: 800; }}
-  .hero h1 {{ font-family: Georgia, 'Times New Roman', serif; font-size: 36pt; letter-spacing: -1.5px; line-height: 1.02; margin-top: 8px; color: #111; }}
+  .hero h1 {{ font-family: Georgia, 'Times New Roman', serif; font-size: 34pt; letter-spacing: -1.5px; line-height: 1.02; margin-top: 8px; color: #111; }}
   .hero .artist {{ font-size: 13pt; color: #555; margin-top: 10px; }}
+  .cover-art {{ width: 160px; height: 160px; object-fit: cover; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); border: 3px solid #D91627; }}
 
   /* Content */
   .content {{ padding: 24px 40px 0; }}
@@ -1510,9 +1576,14 @@ async def pitch_onepager_pdf(track_id: str, deal_id: Optional[str] = None):
   </div>
 
   <div class="hero">
-    <div class="eyebrow">FAIXA · TIER {e(track.get('tier','mid').upper())}</div>
-    <h1>{e(track['title'])}</h1>
-    <div class="artist">{e(track['artist'])} · {e(track['year'])} · {e(track.get('label','Sony Music'))}</div>
+    <div class="hero-cell hero-text">
+      <div class="eyebrow">FAIXA · TIER {e(track.get('tier','mid').upper())}</div>
+      <h1>{e(track['title'])}</h1>
+      <div class="artist">{e(track['artist'])} · {e(track['year'])} · {e(track.get('label','Sony Music'))}</div>
+    </div>
+    <div class="hero-cell hero-cover">
+      {cover_img_html}
+    </div>
   </div>
 
   <div class="content">
@@ -1914,6 +1985,20 @@ async def pitch_deal_pptx(deal_id: str):
             tracks.append(t)
     mults_cached = _derive_multipliers(deal)
 
+    COVERS_BASE = Path(__file__).parent / "static" / "covers"
+
+    def _local_cover_path(artwork_url: str) -> Optional[Path]:
+        """Converte artwork_url (absoluta ou relativa) em path local, se o arquivo existir."""
+        if not artwork_url:
+            return None
+        # Pega o último segmento do path
+        name = artwork_url.rstrip("/").split("/")[-1]
+        name = name.split("?")[0]
+        if not re.fullmatch(r"(cover_[a-f0-9]+|official_trk_[0-9]+)\.(jpg|jpeg|png|webp)", name):
+            return None
+        p = COVERS_BASE / name
+        return p if p.exists() else None
+
     for idx, t in enumerate(tracks, start=1):
         base = int(t["base_price_brl"])
         multiplier = mults_cached["terr_mult"] * mults_cached["med_mult"] * mults_cached["dur_mult"] * mults_cached["excl_mult"]
@@ -1925,9 +2010,21 @@ async def pitch_deal_pptx(deal_id: str):
         set_bg(s, DARK)
         red_accent(s, x=Inches(0.65), y=Inches(1.05))
         add_sony_header(s, small=True)
-        add_text(s, f"FAIXA {idx:02d} / {len(tracks):02d}", Inches(0.65), Inches(1.2), Inches(12), Inches(0.35), size=11, bold=True, color=SONY_RED)
-        add_text(s, t["title"], Inches(0.65), Inches(1.65), Inches(12), Inches(1.1), size=42, bold=True, color=WHITE)
-        add_text(s, f"{t['artist']}  ·  {t.get('label','Sony Music')}  ·  {t['year']}", Inches(0.65), Inches(2.65), Inches(12), Inches(0.5), size=16, color=OFF)
+        add_text(s, f"FAIXA {idx:02d} / {len(tracks):02d}", Inches(0.65), Inches(1.2), Inches(8), Inches(0.35), size=11, bold=True, color=SONY_RED)
+        add_text(s, t["title"], Inches(0.65), Inches(1.65), Inches(8), Inches(1.1), size=42, bold=True, color=WHITE)
+        add_text(s, f"{t['artist']}  ·  {t.get('label','Sony Music')}  ·  {t['year']}", Inches(0.65), Inches(2.65), Inches(8), Inches(0.5), size=16, color=OFF)
+
+        # Cover art no topo direito (capa oficial do álbum)
+        cover_path = _local_cover_path(t.get("artwork_url", ""))
+        if cover_path:
+            # Caixa "moldura" vermelha atrás da capa
+            frame = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(8.65), Inches(0.95), Inches(2.1), Inches(2.1))
+            frame.fill.solid(); frame.fill.fore_color.rgb = SONY_RED
+            frame.line.fill.background()
+            try:
+                s.shapes.add_picture(str(cover_path), Inches(8.75), Inches(1.05), width=Inches(1.9), height=Inches(1.9))
+            except Exception as ex:
+                print(f"[deck] cover insert failed for {t['id']}: {ex}")
 
         # Ficha técnica em duas colunas
         ficha_left = [
@@ -1956,13 +2053,13 @@ async def pitch_deal_pptx(deal_id: str):
         add_text(s, mood_txt, Inches(0.65), Inches(5.8), Inches(8), Inches(0.5), size=13, color=OFF)
 
         # Fee card à direita
-        fee_box = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(8.8), Inches(3.0), Inches(4.0), Inches(3.5))
+        fee_box = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(8.8), Inches(3.25), Inches(4.0), Inches(3.3))
         fee_box.fill.solid(); fee_box.fill.fore_color.rgb = RGBColor(0x18, 0x18, 0x18)
         fee_box.line.color.rgb = RGBColor(0x2c, 0x2c, 0x2c)
-        add_text(s, "FEE ESTIMADO", Inches(9.0), Inches(3.2), Inches(3.5), Inches(0.3), size=10, bold=True, color=SONY_RED)
-        add_text(s, brl(mid), Inches(9.0), Inches(3.5), Inches(3.7), Inches(0.9), size=32, bold=True, color=WHITE)
-        add_text(s, f"Faixa {brl(low)} – {brl(high)}", Inches(9.0), Inches(4.5), Inches(3.7), Inches(0.35), size=11, color=OFF)
-        add_text(s, "CÁLCULO", Inches(9.0), Inches(5.0), Inches(3.5), Inches(0.25), size=9, bold=True, color=GREY)
+        add_text(s, "FEE ESTIMADO", Inches(9.0), Inches(3.45), Inches(3.5), Inches(0.3), size=10, bold=True, color=SONY_RED)
+        add_text(s, brl(mid), Inches(9.0), Inches(3.75), Inches(3.7), Inches(0.9), size=32, bold=True, color=WHITE)
+        add_text(s, f"Faixa {brl(low)} – {brl(high)}", Inches(9.0), Inches(4.75), Inches(3.7), Inches(0.35), size=11, color=OFF)
+        add_text(s, "CÁLCULO", Inches(9.0), Inches(5.2), Inches(3.5), Inches(0.25), size=9, bold=True, color=GREY)
         calc_line = (
             f"Base {brl(base)}\n"
             f"× território {mults_cached['terr_mult']:.2f}\n"
@@ -1970,7 +2067,7 @@ async def pitch_deal_pptx(deal_id: str):
             f"× prazo {mults_cached['dur_mult']:.2f}\n"
             f"× exclusividade {mults_cached['excl_mult']:.2f}"
         )
-        tb = s.shapes.add_textbox(Inches(9.0), Inches(5.25), Inches(3.7), Inches(1.2))
+        tb = s.shapes.add_textbox(Inches(9.0), Inches(5.45), Inches(3.7), Inches(1.1))
         tf = tb.text_frame; tf.word_wrap = True
         tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
         for i, line in enumerate(calc_line.split("\n")):
@@ -2225,7 +2322,7 @@ async def api_cover(filename: str):
     """Serve cover art persistida localmente — garante que o mobile sempre renderize
     mesmo quando o CDN externo bloqueia a rede do celular."""
     # Sanitize: só aceita padrão cover_<hex>.jpg
-    if not re.fullmatch(r"cover_[a-f0-9]+\.(jpg|jpeg|png|webp)", filename):
+    if not re.fullmatch(r"(cover_[a-f0-9]+|official_trk_[0-9]+)\.(jpg|jpeg|png|webp)", filename):
         raise HTTPException(status_code=404, detail="Not found")
     path = Path(__file__).parent / "static" / "covers" / filename
     if not path.exists():

@@ -1,0 +1,161 @@
+trk_015 — Ludmilla — Rainha dos Gnomos
+trk_027 — Pedro Sampaio — Carnaval Nordestina
+trk_029 — Zaynara — Me Leva Pro Alpendre
+trk_030 — Zaynara — Desafiando a Lua
+trk_037 — Raphaela Santos — Nunca Aprendi a Te Perder
+trk_038 — Raphaela Santos — Vulgo Cerveja
+trk_039 — Raphaela Santos — Ciúme Instantâneo
+trk_041 — Raphaela Santos — Senta na Cara Dela
+trk_043 — Raphaela Santos — Luz Dourado
+trk_045 — Raphaela Santos — Saudade Dourado
+trk_046 — Panda — Gang do Beck
+trk_047 — Panda — Favelado Brilhando
+trk_049 — Panda — Ferrari Preta
+trk_050 — Panda — Noite em Alphaville
+trk_054 — Panda — Rio Nordestina
+trk_066 — Gusttavo Lima — Bloqueado
+trk_070 — Gusttavo Lima — Bebi Tanto Que Chorei
+trk_072 — Gusttavo Lima — Estrela de Verão
+trk_079 — Zé Vaqueiro — Pôr do Sol Azul
+trk_080 — Zé Vaqueiro — Verão do Sertão
+trk_081 — Zé Vaqueiro — Amor na Madrugada
+trk_082 — Roberto Carlos — Emoções
+trk_083 — Roberto Carlos — Como É Grande o Meu Amor por Você
+trk_084 — Roberto Carlos — Detalhes
+trk_085 — Roberto Carlos — Jesus Cristo
+trk_086 — Roberto Carlos — A Montanha
+trk_087 — Roberto Carlos — Lady Laura
+trk_088 — Roberto Carlos — Outra Vez
+trk_089 — Roberto Carlos — Amigo
+trk_090 — Roberto Carlos — Praia de Outono
+trk_091 — Dennis DJ — Malokera
+trk_094 — Dennis DJ — Faz Amor Como Ninguém
+trk_096 — Dennis DJ — Bum Bum Granada
+trk_097 — Dennis DJ — Praia do Sertão
+trk_098 — Dennis DJ — Rio no Asfalto
+trk_099 — Dennis DJ — Praia Nordestina
+trk_108 — Luísa Sonza — Praia Dourado
+trk_116 — Marina Sena — Viagem Carioca
+trk_123 — Baco Exu do Blues — Prazer, Baco
+trk_124 — Baco Exu do Blues — Sol Dourado
+trk_125 — Baco Exu do Blues — Alma no Asfalto
+trk_126 — Baco Exu do Blues — Praia Perdido
+trk_127 — Pabllo Vittar — K.O.
+trk_128 — Pabllo Vittar — Corpo Sensual
+trk_129 — Pabllo Vittar — Combatchy
+trk_130 — Pabllo Vittar — Energia Sexual
+trk_131 — Pabllo Vittar — Seu Crime
+trk_132 — Pabllo Vittar — Buzina
+trk_133 — Pabllo Vittar — Zap Zum
+trk_134 — Pabllo Vittar — Luz da Cidade
+trk_135 — Pabllo Vittar — Luz no Asfalto
+trk_136 — Luan Pereira — Baby Me Atende
+trk_137 — Luan Pereira — Mal Feito
+trk_138 — Luan Pereira — Coração Cachorro
+trk_139 — Luan Pereira — Cidade Grande
+trk_140 — Luan Pereira — Erro Repetido
+trk_141 — Luan Pereira — Namora Comigo
+trk_142 — Luan Pereira — Estrela de Outono
+trk_143 — Luan Pereira — Viagem no Asfalto
+trk_144 — Luan Pereira — Alma da Cidade
+trk_145 — Marília Mendonça — Infiel
+trk_146 — Marília Mendonça — Eu Sei de Cor
+trk_147 — Marília Mendonça — Graveto
+trk_148 — Marília Mendonça — Supera
+trk_149 — Marília Mendonça — Ciumeira
+trk_150 — Marília Mendonça — Eu Quero É Rolar
+trk_151 — Marília Mendonça — Esqueça-me Se For Capaz
+trk_152 — Marília Mendonça — Todo Mundo Menos Você
+trk_153 — Marília Mendonça — Verão Infinito
+trk_154 — Dilsinho — Péssimo Negócio
+trk_155 — Dilsinho — Trovão
+trk_156 — Dilsinho — Refém
+trk_157 — Dilsinho — Pouco a Pouco
+trk_158 — Dilsinho — Táxi
+trk_159 — Dilsinho — Onde Está Você
+trk_160 — Dilsinho — Pedaços
+trk_161 — Dilsinho — Viagem Perdido
+trk_162 — Dilsinho — Rua de Outono
+trk_163 — Zé Neto & Cristiano — Notificação Preferida
+trk_164 — Zé Neto & Cristiano — Largado às Traças
+trk_165 — Zé Neto & Cristiano — Olha Pra Ela
+trk_166 — Zé Neto & Cristiano — Status Que Era Pra Ser Nosso
+trk_167 — Zé Neto & Cristiano — Casa Que Era Pra Ser Nossa
+trk_168 — Zé Neto & Cristiano — Rua Azul
+trk_169 — Zé Neto & Cristiano — Rua de Agosto
+trk_170 — Zé Neto & Cristiano — Boteco Perdido
+trk_175 — Jota.pê — Esperando Chover
+trk_178 — Jota.pê — Esperança de Outono
+trk_179 — Jota.pê — Boteco Azul
+trk_180 — Jota.pê — Saudade de Verão
+trk_181 — Djavan — Oceano
+trk_182 — Djavan — Flor de Lis
+trk_183 — Djavan — Faltando um Pedaço
+trk_184 — Djavan — Pétala
+trk_185 — Djavan — Lilás
+trk_186 — Djavan — Samurai
+trk_187 — Djavan — Capim
+trk_188 — Djavan — Sina
+trk_189 — Djavan — Açaí
+trk_190 — Melly — Nas Nuvens
+trk_191 — Melly — Ghost
+trk_192 — Melly — Perto do Seu Lado
+trk_193 — Melly — Quando Você Passa
+trk_194 — Melly — Faz de Conta
+trk_195 — Melly — Imagina
+trk_196 — Melly — Boteco na Madrugada
+trk_197 — Melly — Esperança Infinito
+trk_198 — Melly — Noite na Madrugada
+trk_199 — Bruna Black — Camaleão
+trk_200 — Bruna Black — Falsa Amizade
+trk_201 — Bruna Black — Doses
+trk_202 — Bruna Black — Entre Dentes
+trk_203 — Bruna Black — Dor Fantasma
+trk_204 — Bruna Black — Primeiro
+trk_205 — Bruna Black — Praia Azul
+trk_206 — Bruna Black — Rua Sem Fim
+trk_207 — Bruna Black — Interior Perdido
+trk_208 — Ayla & Julio Cesar — De Novo
+trk_209 — Ayla & Julio Cesar — Será Meu
+trk_210 — Ayla & Julio Cesar — Promessa
+trk_211 — Ayla & Julio Cesar — Boteco de Verão
+trk_212 — Ayla & Julio Cesar — Pôr do Sol Azul
+trk_213 — Ayla & Julio Cesar — Viagem de Verão
+trk_214 — Ayla & Julio Cesar — Luz Infinito
+trk_215 — Ayla & Julio Cesar — Chuva Dourado
+trk_216 — Ayla & Julio Cesar — Saudade de Agosto
+trk_217 — Silva — Castelos
+trk_218 — Silva — Fica
+trk_219 — Silva — Janeiro
+trk_220 — Silva — Para o Cafuné Se Tornar Carinho
+trk_221 — Silva — Cordilheira
+trk_223 — Silva — Observatório
+trk_224 — Silva — Alma de Verão
+trk_225 — Silva — Carnaval Carioca
+trk_226 — Maiara & Maraisa — 10%
+trk_227 — Maiara & Maraisa — Medo Bobo
+trk_228 — Maiara & Maraisa — No Dia do Seu Casamento
+trk_229 — Maiara & Maraisa — Bengala e Crochê
+trk_230 — Maiara & Maraisa — A Culpa É Dele
+trk_231 — Maiara & Maraisa — Rio de Agosto
+trk_232 — Maiara & Maraisa — Sol no Mar
+trk_235 — Israel & Rodolffo — Batom de Cereja
+trk_236 — Israel & Rodolffo — Festinha de Rodeio
+trk_237 — Israel & Rodolffo — Rotina de Hotel
+trk_238 — Israel & Rodolffo — Tabacaria
+trk_239 — Israel & Rodolffo — Fogo Nordestina
+trk_240 — Israel & Rodolffo — Alma Carioca
+trk_241 — Israel & Rodolffo — Rio Dourado
+trk_242 — Israel & Rodolffo — Estrela Dourado
+trk_249 — Menos É Mais — Noite Nordestina
+trk_270 — Beyoncé — Praia do Sertão
+trk_280 — Harry Styles — Praia da Cidade
+trk_281 — The Weeknd — Blinding Lights
+trk_287 — The Weeknd — Out of Time
+trk_288 — The Weeknd — Die for You
+trk_289 — The Weeknd — Take My Breath
+trk_290 — The Weeknd — Praia na Madrugada
+trk_291 — Shakira — Hips Don't Lie
+trk_292 — Shakira — Waka Waka
+trk_293 — Shakira — La Tortura
+trk_294 — Shakira — Whenever Wherever

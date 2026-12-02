@@ -121,6 +121,7 @@ export type Deal = Briefing & {
   saved_quotes?: SavedQuote[];
   generated_docs?: PitchPackageSnapshot[];
   updated_at?: string;
+  sort_index?: number;
   custom?: boolean;
 };
 
@@ -329,6 +330,11 @@ export const api = {
     req<Deal>(`/deals/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
+    }),
+  reorderDeal: (id: string, direction: "up" | "down") =>
+    req<Deal>(`/deals/${id}/reorder`, {
+      method: "POST",
+      body: JSON.stringify({ direction }),
     }),
   dealDocs: (id: string) =>
     req<{ deal_id: string; packages: PitchPackageSnapshot[] }>(`/deals/${id}/docs`),
