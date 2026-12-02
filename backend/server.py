@@ -45,10 +45,34 @@ from docs import (
 # Use the new BR catalog directly. Brand_categories kept as an optional
 # metadata tag for the brand filter screen; empty for tracks that don't have
 # specific tagging.
+#
+# IMPORTANT: artwork_url e preview_url são salvos como caminhos relativos
+# (ex. "/api/covers/cover_xxx.jpg"). Resolvemos para URL absoluta aqui, usando
+# PUBLIC_BACKEND_URL, para que o Expo Go conseguir carregar as imagens direto
+# do celular sem depender de helper no cliente.
+PUBLIC_BACKEND_URL = (
+    os.environ.get("PUBLIC_BACKEND_URL")
+    or os.environ.get("EXPO_PUBLIC_BACKEND_URL")
+    or "https://sony-mobile-app.preview.emergentagent.com"
+).rstrip("/")
+
+
+def _abs(url: Optional[str]) -> Optional[str]:
+    if not url:
+        return url
+    if url.startswith("http://") or url.startswith("https://"):
+        return url
+    if url.startswith("/"):
+        return f"{PUBLIC_BACKEND_URL}{url}"
+    return url
+
+
 CATALOG = []
 for t in _BASE_CATALOG:
     t2 = dict(t)
     t2.setdefault("brand_categories", [])
+    t2["artwork_url"] = _abs(t2.get("artwork_url"))
+    t2["preview_url"] = _abs(t2.get("preview_url"))
     CATALOG.append(t2)
 
 
@@ -1422,88 +1446,134 @@ async def pitch_onepager_pdf(track_id: str, deal_id: Optional[str] = None):
     wordmark_path = Path(__file__).parent / "static" / "sony_music_wordmark.png"
     wordmark_b64 = base64.b64encode(wordmark_path.read_bytes()).decode() if wordmark_path.exists() else ""
     wordmark_img = (
-        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:46px; margin-bottom:18px;'/>"
-        if wordmark_b64 else ""
+        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:40px;'/>"
+        if wordmark_b64 else "<div style='font:800 20px Georgia,serif;color:#fff;letter-spacing:4px;'>SONY MUSIC</div>"
     )
 
-    html = (
-        f"<html><head><meta charset=\"utf-8\"><title>One-pager {e(track['title'])}</title>"
-        "<style>"
-        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 36px; color: #111; background:#fff; }"
-        ".brandbar { padding: 14px 18px; background:#0a0a0a; border-radius:8px; margin-bottom:22px; border-left: 6px solid #D91627; }"
-        "h1 { font-size: 30px; margin: 0 0 4px 0; letter-spacing: -1px; }"
-        "h2 { font-size: 11px; letter-spacing: 2px; color: #D91627; text-transform: uppercase; margin-bottom: 4px; margin-top: 22px; font-weight: 800; }"
-        ".artist { color: #666; font-size: 15px; margin-bottom: 18px; }"
-        ".row { font-size: 13px; line-height: 1.55; margin-bottom: 3px; color:#2b2b2b; }"
-        ".kv { display:flex; justify-content:space-between; font-size:12.5px; padding:5px 0; border-bottom:1px dotted #e5e5e5; }"
-        ".kv .k { color:#555; }"
-        ".kv .v { color:#111; font-weight:600; }"
-        ".fee-wrap { background:#fafafa; border-radius:12px; padding:18px; margin-top:8px; border:1px solid #eee; border-left: 4px solid #D91627; }"
-        ".fee-big { font-size: 38px; font-weight: 800; color: #111; margin-bottom:2px; letter-spacing:-1px; }"
-        ".fee-range { font-size: 12px; color:#777; margin-bottom:10px; }"
-        ".calc-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }"
-        ".calc-table th,.calc-table td { padding:6px 8px; border-bottom:1px solid #eee; text-align:left; }"
-        ".calc-table th { color:#999; letter-spacing:1px; font-size:10px; text-transform:uppercase; font-weight:700; }"
-        ".pill { display:inline-block; font-size:10px; padding:3px 8px; border-radius:10px; background:#f0f0f0; color:#555; margin-right:4px; margin-bottom:4px; }"
-        ".footer { margin-top:28px; padding-top:14px; border-top:1px solid #eee; font-size:10px; color:#999; display:flex; justify-content:space-between; }"
-        ".footer b { color:#D91627; letter-spacing:1px; }"
-        "</style></head><body>"
+    mood_pills = "".join(f"<span class=\"pill\">{e(m)}</span>" for m in track["mood"])
+    composers_str = ", ".join(track['composers'])
 
-        f"<div class='brandbar'>{wordmark_img}</div>"
-        f"<h1>{e(track['title'])}</h1>"
-        f"<div class=\"artist\">{e(track['artist'])} · {e(track['year'])} · {e(track.get('label','Sony Music'))}</div>"
+    html = f"""<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>One-pager · {e(track['title'])}</title>
+<style>
+  @page {{ size: A4; margin: 0; }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{ font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #111; background: #fff; font-size: 11.5pt; line-height: 1.5; }}
 
-        "<h2>Ficha técnica</h2>"
-        f"<div class=\"kv\"><span class=\"k\">Gênero</span><span class=\"v\">{e(track['genre'])}</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">BPM / Tom</span><span class=\"v\">{e(track['bpm'])} · {e(track['key'])}</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Duração</span><span class=\"v\">{e(track['duration_sec'])}s</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Pico (hook)</span><span class=\"v\">@ {e(track['peak_moment_sec'])}s</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Energia</span><span class=\"v\">{e(track['energy'])}</span></div>"
+  /* Header full-bleed */
+  .hdr {{ background: #0A0A0A; color: #fff; padding: 28px 40px 20px; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 4px solid #D91627; }}
+  .hdr .doc-kind {{ font-size: 10pt; letter-spacing: 3px; color: #D91627; font-weight: 800; }}
 
-        "<h2>Mood</h2>"
-        + "".join(f"<span class=\"pill\">{e(m)}</span>" for m in track["mood"]) +
+  /* Hero band */
+  .hero {{ padding: 40px 40px 28px; border-bottom: 1px solid #ececec; }}
+  .hero .eyebrow {{ font-size: 9pt; letter-spacing: 3px; color: #D91627; font-weight: 800; }}
+  .hero h1 {{ font-family: Georgia, 'Times New Roman', serif; font-size: 36pt; letter-spacing: -1.5px; line-height: 1.02; margin-top: 8px; color: #111; }}
+  .hero .artist {{ font-size: 13pt; color: #555; margin-top: 10px; }}
 
-        "<h2>Direitos</h2>"
-        f"<div class=\"kv\"><span class=\"k\">Compositores</span><span class=\"v\">{e(', '.join(track['composers']))}</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Editora</span><span class=\"v\">{e(track.get('publisher','—'))}</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Samples</span><span class=\"v\">{e(samples_line)}</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Territórios liberados</span><span class=\"v\">{e(', '.join(track['territories_available']))}</span></div>"
+  /* Content */
+  .content {{ padding: 24px 40px 0; }}
+  .cols {{ display: table; width: 100%; border-spacing: 16px 0; margin-top: 8px; }}
+  .col {{ display: table-cell; width: 50%; vertical-align: top; }}
+  .section-label {{ font-size: 8.5pt; letter-spacing: 2.5px; color: #D91627; font-weight: 800; margin: 20px 0 8px; }}
+  .kv {{ display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #eee; font-size: 10.5pt; }}
+  .kv:last-child {{ border-bottom: none; }}
+  .k {{ color: #777; }}
+  .v {{ color: #111; font-weight: 600; text-align: right; max-width: 65%; }}
+  .pills {{ margin-top: 6px; }}
+  .pill {{ display: inline-block; font-size: 8.5pt; padding: 3px 10px; border-radius: 10px; background: #f3f3f3; color: #333; margin: 0 4px 4px 0; font-weight: 500; }}
 
-        "<h2>Sinal cultural</h2>"
-        f"<div class=\"kv\"><span class=\"k\">TikTok</span><span class=\"v\">{e(track['tiktok_score'])}%</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Reels</span><span class=\"v\">{e(track['reels_score'])}%</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Shorts</span><span class=\"v\">{e(track['youtube_score'])}%</span></div>"
-        f"<div class=\"kv\"><span class=\"k\">Tendência semanal</span><span class=\"v\">{e(track['trending_delta'])}</span></div>"
+  /* Fee card */
+  .fee {{ margin: 28px 40px 0; background: linear-gradient(180deg, #0a0a0a 0%, #141414 100%); color: #fff; border-radius: 10px; padding: 22px 26px; position: relative; overflow: hidden; }}
+  .fee::before {{ content: ''; position: absolute; top: 0; left: 0; width: 6px; height: 100%; background: #D91627; }}
+  .fee-label {{ font-size: 9pt; letter-spacing: 2.5px; color: #D91627; font-weight: 800; }}
+  .fee-big {{ font-family: Georgia, serif; font-size: 34pt; font-weight: 700; letter-spacing: -1.5px; margin-top: 4px; }}
+  .fee-range {{ font-size: 10pt; color: #a8a8a8; margin-top: 2px; }}
+  .calc {{ width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 9.5pt; }}
+  .calc th {{ color: #777; letter-spacing: 1.5px; font-size: 8pt; text-transform: uppercase; font-weight: 700; padding: 6px 0; text-align: left; border-bottom: 1px solid #2c2c2c; }}
+  .calc td {{ padding: 7px 0; border-bottom: 1px solid #1c1c1c; color: #ddd; font-size: 10pt; }}
+  .calc td:last-child {{ text-align: right; color: #fff; font-weight: 600; }}
+  .calc tr.total td {{ color: #fff; font-weight: 800; border-bottom: none; padding-top: 10px; }}
+  .calc tr.total td:last-child {{ color: #D91627; font-size: 12pt; }}
 
-        + deal_context_html +
+  .how {{ margin: 18px 40px 0; font-size: 10pt; color: #555; line-height: 1.6; padding: 14px 18px; background: #fafafa; border-left: 3px solid #D91627; }}
 
-        "<h2>Cálculo do fee</h2>"
-        "<div class=\"fee-wrap\">"
-        f"<div class=\"fee-big\">{brl(mid)}</div>"
-        f"<div class=\"fee-range\">Faixa de negociação: {brl(low)} – {brl(high)}</div>"
-        "<table class=\"calc-table\">"
-        "<thead><tr><th>Componente</th><th>Valor</th><th>Multiplicador</th></tr></thead>"
-        "<tbody>"
-        f"<tr><td>Fee base (tier <b>{e(track.get('tier','mid'))}</b>)</td><td>{brl(base)}</td><td>1.00×</td></tr>"
-        f"<tr><td>Território: {e(territory_label)}</td><td>—</td><td>{terr_mult:.2f}×</td></tr>"
-        f"<tr><td>Mídia: {e(media_label)}</td><td>—</td><td>{med_mult:.2f}×</td></tr>"
-        f"<tr><td>Prazo: {e(duration_m)} meses</td><td>—</td><td>{dur_mult:.2f}×</td></tr>"
-        f"<tr><td>Exclusividade: {e(exclusivity_label)}</td><td>—</td><td>{excl_mult:.2f}×</td></tr>"
-        f"<tr style=\"background:#fafafa;\"><td><b>Multiplicador total</b></td><td><b>{brl(mid)}</b></td><td><b>{multiplier:.2f}×</b></td></tr>"
-        "</tbody></table>"
-        "<div class=\"row\" style=\"color:#666; margin-top:10px;\">"
-        "Como lemos: o fee base é definido pelo tier catalográfico da faixa (classic-br, hits-br, internacional ou catálogo médio). "
-        "Ele é multiplicado pelos 4 fatores do deal — território, mídia, prazo e exclusividade. "
-        "O resultado é o valor central da cotação; low/high aplicam −15% / +20% para margem de negociação."
-        "</div>"
-        "</div>"
+  .ftr {{ margin-top: 28px; padding: 16px 40px; border-top: 1px solid #ececec; display: flex; justify-content: space-between; font-size: 8.5pt; color: #888; }}
+  .ftr b {{ color: #D91627; letter-spacing: 1.5px; }}
+</style></head><body>
 
-        "<div class=\"footer\">"
-        "<span><b>SONY MUSIC BRASIL</b> · Sync Licensing</span>"
-        f"<span>Gerado automaticamente em {datetime.now().strftime('%d/%m/%Y %H:%M')}</span>"
-        "</div>"
-        "</body></html>"
-    )
+  <div class="hdr">
+    {wordmark_img}
+    <div style="text-align: right;">
+      <div class="doc-kind">SYNC ONE-PAGER</div>
+      <div style="font-size:9pt;color:#aaa;margin-top:2px;">Confidencial · {datetime.now().strftime('%d/%m/%Y')}</div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">FAIXA · TIER {e(track.get('tier','mid').upper())}</div>
+    <h1>{e(track['title'])}</h1>
+    <div class="artist">{e(track['artist'])} · {e(track['year'])} · {e(track.get('label','Sony Music'))}</div>
+  </div>
+
+  <div class="content">
+    <div class="cols">
+      <div class="col">
+        <div class="section-label">FICHA TÉCNICA</div>
+        <div class="kv"><span class="k">Gênero</span><span class="v">{e(track['genre'])}</span></div>
+        <div class="kv"><span class="k">BPM · Tom</span><span class="v">{e(track['bpm'])} · {e(track['key'])}</span></div>
+        <div class="kv"><span class="k">Duração</span><span class="v">{e(track['duration_sec'])}s</span></div>
+        <div class="kv"><span class="k">Pico (hook)</span><span class="v">@ {e(track['peak_moment_sec'])}s</span></div>
+        <div class="kv"><span class="k">Energia</span><span class="v">{e(track['energy'])}</span></div>
+
+        <div class="section-label">SINAL CULTURAL</div>
+        <div class="kv"><span class="k">TikTok</span><span class="v">{e(track['tiktok_score'])}%</span></div>
+        <div class="kv"><span class="k">Reels</span><span class="v">{e(track['reels_score'])}%</span></div>
+        <div class="kv"><span class="k">Shorts</span><span class="v">{e(track['youtube_score'])}%</span></div>
+        <div class="kv"><span class="k">Tendência (7d)</span><span class="v">{e(track['trending_delta'])}</span></div>
+      </div>
+
+      <div class="col">
+        <div class="section-label">DIREITOS & CLEARANCE</div>
+        <div class="kv"><span class="k">Compositores</span><span class="v">{e(composers_str)}</span></div>
+        <div class="kv"><span class="k">Editora</span><span class="v">{e(track.get('publisher','—'))}</span></div>
+        <div class="kv"><span class="k">Samples</span><span class="v">{e(samples_line)}</span></div>
+        <div class="kv"><span class="k">Territórios</span><span class="v">{e(', '.join(track['territories_available']))}</span></div>
+
+        <div class="section-label">MOOD</div>
+        <div class="pills">{mood_pills}</div>
+      </div>
+    </div>
+
+    {deal_context_html}
+  </div>
+
+  <div class="fee">
+    <div class="fee-label">FEE ESTIMADO · {e(territory_label)} · {e(media_label)}</div>
+    <div class="fee-big">{brl(mid)}</div>
+    <div class="fee-range">Faixa de negociação: {brl(low)} — {brl(high)}</div>
+    <table class="calc">
+      <thead><tr><th>COMPONENTE</th><th style="text-align:right;">FATOR / VALOR</th></tr></thead>
+      <tbody>
+        <tr><td>Fee base · tier {e(track.get('tier','mid'))}</td><td>{brl(base)}</td></tr>
+        <tr><td>Território: {e(territory_label)}</td><td>× {terr_mult:.2f}</td></tr>
+        <tr><td>Mídia: {e(media_label)}</td><td>× {med_mult:.2f}</td></tr>
+        <tr><td>Prazo: {e(duration_m)} meses</td><td>× {dur_mult:.2f}</td></tr>
+        <tr><td>Exclusividade: {e(exclusivity_label)}</td><td>× {excl_mult:.2f}</td></tr>
+        <tr class="total"><td>Fee central (×{multiplier:.2f})</td><td>{brl(mid)}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="how">
+    <b>Como lemos este fee:</b> o fee base é definido pelo tier catalográfico da faixa. Ele é multiplicado pelos 4 fatores do deal — território, mídia, prazo e exclusividade. O resultado é o valor central da cotação; a faixa de negociação aplica −15% / +20% para margem.
+  </div>
+
+  <div class="ftr">
+    <span><b>SONY MUSIC BRASIL</b> · Sync Licensing</span>
+    <span>Gerado em {datetime.now().strftime('%d/%m/%Y %H:%M')}</span>
+  </div>
+
+</body></html>"""
     pdf_bytes = HTML(string=html).write_pdf()
     return Response(
         content=pdf_bytes,
@@ -1526,72 +1596,193 @@ async def pitch_deal_pdf(deal_id: str):
     def brl(n: int) -> str:
         return f"R$ {n:,.0f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
-    # Faixas + cotações salvas enriquecidas
+    # Faixas + cotações salvas enriquecidas + agregados por opção
+    def brl_i(n) -> str:
+        try:
+            return brl(int(n))
+        except Exception:
+            return "—"
+
+    saved_quotes = deal.get("saved_quotes", []) or []
+
+    # Agrupa quotes por option_label (ex. "Opção A", "Opção B"...)
+    options_agg: Dict[str, Dict[str, Any]] = {}
+    for q in saved_quotes:
+        label = q.get("option_label") or "Opção"
+        agg = options_agg.setdefault(label, {
+            "label": label,
+            "total_mid": 0, "total_low": 0, "total_high": 0,
+            "tracks": [],
+        })
+        agg["total_mid"] += int(q.get("mid_brl", 0))
+        agg["total_low"] += int(q.get("low_brl", 0))
+        agg["total_high"] += int(q.get("high_brl", 0))
+        agg["tracks"].append(q)
+
+    options_sorted = sorted(options_agg.values(), key=lambda a: a["label"])
+
+    # Monta tabela comparativa das opções
+    if options_sorted:
+        option_cards = "".join(
+            f"""<div class="opt-card">
+              <div class="opt-head">
+                <div class="opt-label">{e(opt['label'])}</div>
+                <div class="opt-meta">{len(opt['tracks'])} faixa(s) · {e(opt['tracks'][0].get('territory','—'))} · {e(opt['tracks'][0].get('media','—'))} · {e(opt['tracks'][0].get('duration_months','—'))}m · {e(opt['tracks'][0].get('exclusivity','—'))}</div>
+              </div>
+              <div class="opt-total">{brl_i(opt['total_mid'])}</div>
+              <div class="opt-range">Faixa: {brl_i(opt['total_low'])} — {brl_i(opt['total_high'])}</div>
+            </div>"""
+            for opt in options_sorted
+        )
+        options_block = f"""<div class="section-label">OPÇÕES COTADAS · TOTAIS</div>
+<div class="opts">{option_cards}</div>"""
+    else:
+        options_block = f"""<div class="section-label">OPÇÕES COTADAS</div>
+<div class="empty">Ainda não há cotações salvas para este deal. Gere cotações no License Quote e salve como opções.</div>"""
+
+    # Linhas detalhadas por faixa
     track_rows = []
     for tid in deal.get("matched_tracks", []):
         t = get_track(tid)
         if not t:
             continue
-        quotes = [q for q in deal.get("saved_quotes", []) if q.get("track_id") == tid]
-        quote_lines = ""
+        quotes = [q for q in saved_quotes if q.get("track_id") == tid]
         if quotes:
-            items = "".join(
-                f"<li>{e(q.get('option_label','Opção'))}: {brl(int(q['mid_brl']))} "
-                f"({brl(int(q['low_brl']))}–{brl(int(q['high_brl']))}) · {e(q['territory'])} · {e(q['media'])} · {e(q['duration_months'])}m · {e(q['exclusivity'])}</li>"
+            quote_rows = "".join(
+                f"""<tr>
+                <td class="qlbl">{e(q.get('option_label','Opção'))}</td>
+                <td>{e(q.get('territory','—'))}</td>
+                <td>{e(q.get('media','—'))}</td>
+                <td>{e(q.get('duration_months','—'))}m</td>
+                <td>{e(q.get('exclusivity','—'))}</td>
+                <td class="val">{brl_i(q.get('mid_brl'))}</td>
+                <td class="range">{brl_i(q.get('low_brl'))} — {brl_i(q.get('high_brl'))}</td>
+              </tr>"""
                 for q in quotes
             )
-            quote_lines = f"<ul style='margin:4px 0 8px 18px; padding:0;'>{items}</ul>"
-        track_rows.append(
-            f"<div class=\"trk\"><div class=\"row\"><b>{e(t['title'])}</b> — {e(t['artist'])} · {e(t.get('label','Sony Music'))}</div>{quote_lines}</div>"
-        )
-    tracks_html = "".join(track_rows) or "<div class=\"row\">Nenhuma faixa na shortlist ainda.</div>"
+            quotes_tbl = f"""<table class="qtbl">
+              <thead><tr><th>OPÇÃO</th><th>TERRIT.</th><th>MÍDIA</th><th>PRAZO</th><th>EXCL.</th><th>FEE</th><th>FAIXA</th></tr></thead>
+              <tbody>{quote_rows}</tbody>
+            </table>"""
+        else:
+            quotes_tbl = "<div class='no-quotes'>Sem cotações salvas ainda para esta faixa.</div>"
+
+        track_rows.append(f"""<div class="trk">
+          <div class="trk-head">
+            <div>
+              <div class="trk-title">{e(t['title'])}</div>
+              <div class="trk-artist">{e(t['artist'])} · {e(t.get('label','Sony Music'))} · {e(t['year'])}</div>
+            </div>
+            <div class="trk-tier">{e(t.get('tier','mid').upper())}</div>
+          </div>
+          {quotes_tbl}
+        </div>""")
+    tracks_html = "".join(track_rows) or "<div class='empty'>Nenhuma faixa anexada ao deal ainda.</div>"
 
     import base64
     wordmark_path = Path(__file__).parent / "static" / "sony_music_wordmark.png"
     wordmark_b64 = base64.b64encode(wordmark_path.read_bytes()).decode() if wordmark_path.exists() else ""
     wordmark_img = (
-        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:46px; margin-bottom:18px;'/>"
-        if wordmark_b64 else ""
+        f"<img src='data:image/png;base64,{wordmark_b64}' alt='Sony Music' style='height:40px;'/>"
+        if wordmark_b64 else "<div style='font:800 20px Georgia,serif;color:#fff;letter-spacing:4px;'>SONY MUSIC</div>"
     )
 
-    html = (
-        f"<html><head><meta charset=\"utf-8\"><title>Resumo {e(deal['project'])}</title>"
-        "<style>"
-        "body { font-family: -apple-system, 'Helvetica Neue', sans-serif; padding: 36px; color: #111; background:#fff; }"
-        ".brandbar { padding: 14px 18px; background:#0a0a0a; border-radius:8px; margin-bottom:22px; border-left: 6px solid #D91627; }"
-        "h1 { font-size: 28px; margin: 0 0 4px 0; letter-spacing: -0.8px; }"
-        "h2 { font-size: 11px; letter-spacing: 2px; color: #D91627; text-transform: uppercase; margin-top: 22px; margin-bottom: 6px; font-weight: 800; }"
-        ".client { color: #666; font-size: 15px; margin-bottom: 18px; }"
-        ".row { font-size: 13px; line-height: 1.55; }"
-        ".budget { font-size: 28px; font-weight: 800; margin-top: 4px; color:#111; }"
-        ".trk { padding: 10px 0; border-bottom: 1px solid #eee; }"
-        "ul { font-size: 12px; color: #444; line-height: 1.6; }"
-        ".footer { margin-top:28px; padding-top:14px; border-top:1px solid #eee; font-size:10px; color:#999; display:flex; justify-content:space-between; }"
-        ".footer b { color:#D91627; letter-spacing:1px; }"
-        "</style></head><body>"
+    deadline_str = deal.get("deadline") or "—"
+    html = f"""<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Resumo · {e(deal['project'])}</title>
+<style>
+  @page {{ size: A4; margin: 0; }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{ font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #111; background: #fff; font-size: 11pt; line-height: 1.5; }}
 
-        f"<div class='brandbar'>{wordmark_img}</div>"
-        f"<h1>{e(deal['project'])}</h1>"
-        f"<div class=\"client\">{e(deal['client'])}</div>"
+  .hdr {{ background: #0A0A0A; color: #fff; padding: 28px 40px 20px; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 4px solid #D91627; }}
+  .hdr .doc-kind {{ font-size: 10pt; letter-spacing: 3px; color: #D91627; font-weight: 800; }}
 
-        "<h2>Briefing</h2>"
-        f"<div class=\"row\">{e(deal.get('brief','—') or '—')}</div>"
+  .hero {{ padding: 40px 40px 28px; border-bottom: 1px solid #ececec; }}
+  .hero .eyebrow {{ font-size: 9pt; letter-spacing: 3px; color: #D91627; font-weight: 800; }}
+  .hero h1 {{ font-family: Georgia, 'Times New Roman', serif; font-size: 34pt; letter-spacing: -1.5px; line-height: 1.02; margin-top: 8px; color: #111; }}
+  .hero .client {{ font-size: 13pt; color: #555; margin-top: 10px; }}
 
-        "<h2>Mídia / Território / Prazo</h2>"
-        f"<div class=\"row\">{e(deal['media'])} · {e(deal['territory'])} · {e(deal['duration_months'])} meses · {e(deal['exclusivity'])}</div>"
+  .meta-grid {{ display: table; width: 100%; margin-top: 22px; border-spacing: 10px 0; }}
+  .meta-cell {{ display: table-cell; width: 20%; padding: 12px 14px; background: #fafafa; border-radius: 6px; border-left: 3px solid #D91627; }}
+  .meta-cell .k {{ font-size: 8pt; letter-spacing: 2px; color: #888; font-weight: 800; text-transform: uppercase; }}
+  .meta-cell .v {{ font-size: 12.5pt; font-weight: 700; color: #111; margin-top: 4px; }}
 
-        "<h2>Budget indicado</h2>"
-        f"<div class=\"budget\">{brl(int(deal.get('budget_brl',0)))}</div>"
+  .content {{ padding: 24px 40px 0; }}
+  .section-label {{ font-size: 9pt; letter-spacing: 2.5px; color: #D91627; font-weight: 800; margin: 24px 0 12px; }}
 
-        f"<h2>Faixas na shortlist · {len(deal.get('matched_tracks',[]))}</h2>"
-        f"{tracks_html}"
+  .brief {{ font-size: 10.5pt; color: #333; background: #fafafa; padding: 14px 18px; border-radius: 6px; border-left: 3px solid #D91627; line-height: 1.6; }}
 
-        "<div class=\"footer\">"
-        "<span><b>SONY MUSIC BRASIL</b> · Sync Licensing</span>"
-        f"<span>Gerado automaticamente em {datetime.now().strftime('%d/%m/%Y %H:%M')}</span>"
-        "</div>"
-        "</body></html>"
-    )
+  /* Options grid */
+  .opts {{ display: table; width: 100%; border-spacing: 10px 0; }}
+  .opt-card {{ display: table-cell; width: 33%; background: #0a0a0a; color: #fff; padding: 18px 20px; border-radius: 8px; vertical-align: top; }}
+  .opt-card .opt-label {{ font-size: 10pt; font-weight: 800; letter-spacing: 2.5px; color: #D91627; }}
+  .opt-card .opt-meta {{ font-size: 8pt; color: #888; margin-top: 4px; letter-spacing: 0.5px; }}
+  .opt-card .opt-total {{ font-family: Georgia, serif; font-size: 22pt; font-weight: 700; margin-top: 10px; letter-spacing: -1px; }}
+  .opt-card .opt-range {{ font-size: 9pt; color: #aaa; margin-top: 2px; }}
+
+  /* Track detail */
+  .trk {{ margin-bottom: 16px; padding: 14px 16px; border: 1px solid #ececec; border-radius: 6px; page-break-inside: avoid; }}
+  .trk-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }}
+  .trk-title {{ font-family: Georgia, serif; font-size: 14pt; font-weight: 700; color: #111; }}
+  .trk-artist {{ font-size: 10pt; color: #666; margin-top: 2px; }}
+  .trk-tier {{ font-size: 8pt; letter-spacing: 2px; color: #D91627; font-weight: 800; padding: 3px 8px; border: 1px solid #D91627; border-radius: 10px; }}
+  .qtbl {{ width: 100%; border-collapse: collapse; font-size: 9.5pt; }}
+  .qtbl th {{ background: #fafafa; color: #888; font-size: 7.5pt; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 800; padding: 7px 8px; text-align: left; border-bottom: 1px solid #eee; }}
+  .qtbl td {{ padding: 8px 8px; border-bottom: 1px solid #f3f3f3; }}
+  .qtbl tr:last-child td {{ border-bottom: none; }}
+  .qtbl td.qlbl {{ font-weight: 800; color: #D91627; }}
+  .qtbl td.val {{ font-weight: 700; color: #111; text-align: right; }}
+  .qtbl td.range {{ color: #777; font-size: 9pt; }}
+  .no-quotes {{ font-size: 10pt; color: #999; font-style: italic; padding: 6px 2px; }}
+
+  .empty {{ font-size: 10.5pt; color: #999; padding: 16px; background: #fafafa; border-radius: 6px; font-style: italic; }}
+
+  .ftr {{ margin-top: 28px; padding: 16px 40px; border-top: 1px solid #ececec; display: flex; justify-content: space-between; font-size: 8.5pt; color: #888; }}
+  .ftr b {{ color: #D91627; letter-spacing: 1.5px; }}
+</style></head><body>
+
+  <div class="hdr">
+    {wordmark_img}
+    <div style="text-align: right;">
+      <div class="doc-kind">RESUMO DO DEAL</div>
+      <div style="font-size:9pt;color:#aaa;margin-top:2px;">Confidencial · {datetime.now().strftime('%d/%m/%Y')}</div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">DEAL · {e(deal.get('status','em-negociação').upper())}</div>
+    <h1>{e(deal['project'])}</h1>
+    <div class="client">{e(deal['client'])}</div>
+
+    <div class="meta-grid">
+      <div class="meta-cell"><div class="k">MÍDIA</div><div class="v">{e(deal['media'])}</div></div>
+      <div class="meta-cell"><div class="k">TERRITÓRIO</div><div class="v">{e(deal['territory'])}</div></div>
+      <div class="meta-cell"><div class="k">PRAZO</div><div class="v">{e(deal['duration_months'])} meses</div></div>
+      <div class="meta-cell"><div class="k">EXCL.</div><div class="v">{e(deal['exclusivity'])}</div></div>
+      <div class="meta-cell"><div class="k">BUDGET</div><div class="v">{brl(int(deal.get('budget_brl',0) or 0))}</div></div>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="section-label">BRIEFING DO CLIENTE</div>
+    <div class="brief">{e(deal.get('brief','—') or '—')}</div>
+
+    <div class="section-label">DEADLINE</div>
+    <div class="brief"><b>{e(deadline_str)}</b> · {len(deal.get('matched_tracks',[]))} faixa(s) na shortlist</div>
+
+    {options_block}
+
+    <div class="section-label">DETALHE POR FAIXA · {len(deal.get('matched_tracks',[]))} FAIXA(S)</div>
+    {tracks_html}
+  </div>
+
+  <div class="ftr">
+    <span><b>SONY MUSIC BRASIL</b> · Sync Licensing</span>
+    <span>Gerado em {datetime.now().strftime('%d/%m/%Y %H:%M')}</span>
+  </div>
+
+</body></html>"""
     pdf_bytes = HTML(string=html).write_pdf()
     return Response(
         content=pdf_bytes,

@@ -125,7 +125,7 @@ export default function DealsKanban() {
             <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>DEAL PIPELINE</Text>
             <Text style={[styles.title, { color: colors.onSurface }]}>Kanban</Text>
             <Text style={[styles.sub, { color: colors.muted }]}>
-              Toque “Mover” em qualquer card para mudar de coluna. Deals com deadline ≤ 7 dias ficam destacados.
+              Toque no card para abrir o deal. Toque no botão “Mover” para mudar de coluna. Deadline ≤ 7 dias fica destacado.
             </Text>
           </View>
           <TouchableOpacity
@@ -161,16 +161,6 @@ export default function DealsKanban() {
               col={col}
               deals={grouped[col.status] ?? []}
               onMove={requestMove}
-              onQuickSet={(deal, status) => {
-                if (!deal.custom) {
-                  Alert.alert(
-                    "Não é possível mover",
-                    "Este é um briefing modelo. Anexe uma faixa primeiro.",
-                  );
-                  return;
-                }
-                move.mutate({ id: deal.id, status });
-              }}
             />
           ))}
         </ScrollView>
@@ -183,12 +173,10 @@ function KanbanColumn({
   col,
   deals,
   onMove,
-  onQuickSet,
 }: {
   col: { id: string; label: string; status: string; short: string };
   deals: Deal[];
   onMove: (d: Deal) => void;
-  onQuickSet: (d: Deal, status: string) => void;
 }) {
   const { colors } = useTheme();
   const router = useRouter();
@@ -273,43 +261,26 @@ function KanbanColumn({
                   )}
                 </TouchableOpacity>
 
-                {item.custom && (
-                  <View style={styles.moveRow}>
-                    <TouchableOpacity
-                      testID={`kanban-move-${item.id}`}
-                      onPress={() => onMove(item)}
-                      activeOpacity={0.85}
-                      style={[
-                        styles.moveChip,
-                        { backgroundColor: colors.brandPrimary },
-                      ]}
-                    >
-                      <MoveRight color={colors.onBrandPrimary} size={11} strokeWidth={2.2} />
-                      <Text style={[styles.moveChipTxt, { color: colors.onBrandPrimary }]}>
-                        Mover
-                      </Text>
-                    </TouchableOpacity>
-                    <View style={{ flexDirection: "row", gap: 4, flex: 1, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                      {COLUMNS.filter((c) => c.status !== item.status).map((c) => (
-                        <TouchableOpacity
-                          key={c.id}
-                          testID={`kanban-set-${item.id}-${c.id}`}
-                          onPress={() => onQuickSet(item, c.status)}
-                          activeOpacity={0.85}
-                          style={[
-                            styles.quickChip,
-                            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-                          ]}
-                        >
-                          <Text
-                            style={[styles.quickChipTxt, { color: colors.onSurfaceTertiary }]}
-                            numberOfLines={1}
-                          >
-                            {c.short}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
+                {item.custom ? (
+                  <TouchableOpacity
+                    testID={`kanban-move-${item.id}`}
+                    onPress={() => onMove(item)}
+                    activeOpacity={0.85}
+                    style={[
+                      styles.moveBtn,
+                      { backgroundColor: colors.brandPrimary },
+                    ]}
+                  >
+                    <MoveRight color={colors.onBrandPrimary} size={14} strokeWidth={2.4} />
+                    <Text style={[styles.moveBtnTxt, { color: colors.onBrandPrimary }]}>
+                      Mover para outra etapa
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={[styles.lockedTag, { borderColor: colors.border }]}>
+                    <Text style={[styles.lockedTxt, { color: colors.muted }]}>
+                      Briefing modelo · anexe uma faixa para mover
+                    </Text>
                   </View>
                 )}
               </View>
@@ -374,30 +345,23 @@ const styles = StyleSheet.create({
   deadlineRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
   deadlineTxt: { fontSize: 10, fontWeight: "700" },
 
-  moveRow: {
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.06)",
+  moveBtn: {
+    marginTop: 12,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radius.sm,
   },
-  moveChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+  moveBtnTxt: { fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
+  lockedTag: {
+    marginTop: 12,
+    paddingVertical: 8,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  moveChipTxt: { fontSize: 10, fontWeight: "800", letterSpacing: 0.3 },
-  quickChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
+    borderStyle: "dashed",
   },
-  quickChipTxt: { fontSize: 10, fontWeight: "700", letterSpacing: 0.2 },
+  lockedTxt: { fontSize: 10, textAlign: "center", fontWeight: "600" },
 });
